@@ -57,6 +57,14 @@ function validateEntry(input: { lines: LineInput[] }): void {
  *  5. 增量更新 account_period_balances 快照（含後續期別級聯）
  *  6. 寫入 audit_log
  */
+export type EntrySource = {
+  sourceSystem?: string | null;
+  sourceEntryId?: string | null;
+  sourceType?: string | null;
+  sourceNumber?: string | null;
+  partyId?: string | null;
+};
+
 export async function postEntry(input: {
   companyId: string;
   userId: string;
@@ -64,6 +72,8 @@ export async function postEntry(input: {
   description: string;
   lines: LineInput[];
   ip?: string | null;
+  /** 外部整合來源（claudecode_account）；不影響 hash 鏈 canonical data */
+  source?: EntrySource;
 }): Promise<PostEntryResult> {
   validateEntry(input);
 
@@ -121,6 +131,7 @@ export async function postEntry(input: {
             hash,
             prevHash,
             createdById: input.userId,
+            ...(input.source ?? {}),
             lines: {
               create: input.lines.map((l) => ({
                 companyId: input.companyId,
@@ -159,6 +170,14 @@ export async function postEntry(input: {
               entryNo,
               hash,
               lineCount: input.lines.length,
+              ...(input.source?.sourceEntryId
+                ? {
+                    sourceSystem: input.source.sourceSystem ?? null,
+                    sourceEntryId: input.source.sourceEntryId,
+                    sourceType: input.source.sourceType ?? null,
+                    sourceNumber: input.source.sourceNumber ?? null,
+                  }
+                : {}),
               amount: input.lines
                 .reduce(
                   (s, l) => s.plus(new Prisma.Decimal(l.debit || "0")),

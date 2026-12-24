@@ -65,9 +65,15 @@ export function LoginForm() {
       // 登入成功：以密碼派生草稿金鑰（存記憶體，刷新後需重新登入）
       const sessionRes = await fetch("/api/auth/session");
       const session = await sessionRes.json();
-      if (session?.user?.id && password) {
-        const key = await deriveDraftKey(password, session.user.id);
-        setDraftKey(key);
+      // 草稿加密金鑰需要 WebCrypto（crypto.subtle）：只喺 secure context（HTTPS / localhost）先可用。
+      // 用區網 http://192.168.x.x 登入時 crypto.subtle 係 undefined，唔可以因此擋住登入。
+      if (session?.user?.id && password && window.isSecureContext && globalThis.crypto?.subtle) {
+        try {
+          const key = await deriveDraftKey(password, session.user.id);
+          setDraftKey(key);
+        } catch {
+          setDraftKey(null);
+        }
       }
       router.push(callbackUrl);
       router.refresh();

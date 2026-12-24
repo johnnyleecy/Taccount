@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
+  // 開發模式允許區網 IP（手機同 Wi-Fi 存取）載入 Next dev resources（/_next/hmr、chunks）
+  allowedDevOrigins: ["192.168.50.152"],
   turbopack: {
     rules: {
       "*.css": {

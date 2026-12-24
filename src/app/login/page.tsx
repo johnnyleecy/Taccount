@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { LoginForm } from "@/components/login-form";
+import { ClientOnly } from "@/components/client-only";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
@@ -20,7 +21,13 @@ export default async function LoginPage() {
           <p className="text-sm text-slate-500 mt-1">企業級會計系統 · 僅限受邀成員登入</p>
         </div>
         <Suspense>
-          <LoginForm />
+          <ClientOnly
+            fallback={
+              <p className="text-sm text-center text-slate-400 py-8">載入中…</p>
+            }
+          >
+            <LoginForm />
+          </ClientOnly>
         </Suspense>
       </div>
     </main>

@@ -54,18 +54,32 @@ enum SubscriptionStatus {
   INACTIVE // 尚未訂閱（新公司預設；無試用期）
 }
 
+// ---------- 整合 API（claudecode_account / flowauto 同步）----------
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum WebhookEventStatus {
+  PENDING // 待推送
+  DELIVERED // 已送達（2xx）
+  FAILED // 推送失敗，可由 /events/flush 重試
+  SKIPPED // 未設定 webhook URL，略過
+}
+
 // ---------- 使用者 ----------
 model User {
-  id           String    @id @default(cuid())
-  email        String    @unique
-  passwordHash String?
-  name         String?
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String?
+  name          String?
   emailVerified DateTime?
-  image        String?
+  image         String?
   // MFA (TOTP)：secret 以 AES-256-GCM 加密後儲存，明文永不落庫
-  mfaEnabled   Boolean   @default(false)
-  mfaSecretEnc String? // { iv, tag, ciphertext }
-  mfaEnabledAt DateTime?
+  mfaEnabled    Boolean   @default(false)
+  mfaSecretEnc  String? // { iv, tag, ciphertext }
+  mfaEnabledAt  DateTime?
 
   // 帳號凍結（admin 手動凍結／解凍；凍結者無法登入）
   isFrozen     Boolean   @default(false)
@@ -79,6 +93,10 @@ model User {
   drafts         EncryptedDraft[]
   passwordResets PasswordResetToken[]
 
+  integrationClients   IntegrationClient[]   @relation("IntegrationClientCreatedBy")
+  integrationApprovals IntegrationApproval[] @relation("IntegrationApprovalReviewedBy")
+  periodLocks          PeriodLock[]          @relation("PeriodLockedBy")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -87,9 +105,9 @@ model User {
 
 // ---------- 公司（租戶） ----------
 model Company {
-  id     String @id @default(cuid())
-  name   String
-  code   String @unique
+  id          String @id @default(cuid())
+  name        String
+  code        String @unique
   // 供新公司初始化 hash 鏈之 genesis（不可變）
   genesisHash String
 
@@ -99,13 +117,21 @@ model Company {
   subscriptionStatus   SubscriptionStatus @default(INACTIVE)
   currentPeriodEnd     DateTime?
 
-  users           UserCompany[]
-  accounts        AccountChart[]
-  journalEntries  JournalEntry[]
-  periodBalances  AccountPeriodBalance[]
-  auditLogs       AuditLog[]
-  invitations     Invitation[]
-  drafts          EncryptedDraft[]
+  users          UserCompany[]
+  accounts       AccountChart[]
+  journalEntries JournalEntry[]
+  periodBalances AccountPeriodBalance[]
+  auditLogs      AuditLog[]
+  invitations    Invitation[]
+  drafts         EncryptedDraft[]
+
+  integrationClients   IntegrationClient[]
+  integrationMappings  IntegrationAccountMapping[]
+  parties              Party[]
+  periodLocks          PeriodLock[]
+  integrationApprovals IntegrationApproval[]
+  integrationEvents    IntegrationEvent[]
+  integrationDocuments IntegrationDocument[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -130,14 +156,14 @@ model UserCompany {
 
 // ---------- Admin 邀請（無公開註冊） ----------
 model Invitation {
-  id        String   @id @default(cuid())
-  email     String
-  companyId String
-  role      Role     @default(ACCOUNTANT)
-  tokenHash String   @unique // 只存 token 的 SHA-256，DB 洩漏也無法還原連結
-  expiresAt DateTime
+  id         String    @id @default(cuid())
+  email      String
+  companyId  String
+  role       Role      @default(ACCOUNTANT)
+  tokenHash  String    @unique // 只存 token 的 SHA-256，DB 洩漏也無法還原連結
+  expiresAt  DateTime
   acceptedAt DateTime?
-  invitedBy String
+  invitedBy  String
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
   inviter User    @relation(fields: [invitedBy], references: [id], onDelete: Restrict)
@@ -150,18 +176,19 @@ model Invitation {
 
 // ---------- 科目表（code 為穩定主鍵，鐵律：不可漂移） ----------
 model AccountChart {
-  id        String  @id @default(cuid())
-  companyId String
-  code      String // 如 "1101"
-  name      String
-  type      AccountType
-  normal    DebitCredit
+  id         String      @id @default(cuid())
+  companyId  String
+  code       String // 如 "1101"
+  name       String
+  type       AccountType
+  normal     DebitCredit
   parentCode String?
-  isActive  Boolean @default(true)
+  isActive   Boolean     @default(true)
 
-  company        Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  journalLines   JournalLine[]
-  periodBalances AccountPeriodBalance[]
+  company             Company                     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  journalLines        JournalLine[]
+  periodBalances      AccountPeriodBalance[]
+  integrationMappings IntegrationAccountMapping[]
 
   createdAt DateTime @default(now())
 
@@ -183,14 +210,26 @@ model JournalEntry {
   prevHash    String // 上一筆 hash（第一筆 = 公司 genesisHash）
   createdById String
 
-  company   Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  createdBy User          @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  lines     JournalLine[]
+  // 外部系統整合（claudecode_account）：sourceEntryId 作冪等鍵
+  sourceSystem  String? // e.g. "claudecode"
+  sourceEntryId String? // e.g. "claudecode:<local-id>"
+  sourceType    String? // invoice / bill / payment / manual ...
+  sourceNumber  String? // 單據編號（INV-...）
+  partyId       String?
+
+  company              Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy            User                  @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  lines                JournalLine[]
+  party                Party?                @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  integrationApprovals IntegrationApproval[] @relation("IntegrationApprovalEntry")
+  integrationDocuments IntegrationDocument[] @relation("IntegrationDocumentEntry")
 
   createdAt DateTime @default(now())
 
   @@unique([companyId, entryNo])
+  @@unique([companyId, sourceEntryId])
   @@index([companyId, entryDate])
+  @@index([companyId, sourceNumber])
   @@map("journal_entries")
 }
 
@@ -220,8 +259,8 @@ model AccountPeriodBalance {
   // 以「借方為正」的簽名餘額；貸方類科目為負值
   balance     Decimal @default(0) @db.Decimal(18, 2)
 
-  company Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  account AccountChart  @relation(fields: [companyId, accountCode], references: [companyId, code], onDelete: Cascade)
+  company Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  account AccountChart @relation(fields: [companyId, accountCode], references: [companyId, code], onDelete: Cascade)
 
   @@unique([companyId, accountCode, period])
   @@index([companyId, period])
@@ -236,7 +275,7 @@ model PasswordResetToken {
   expiresAt DateTime
   usedAt    DateTime?
 
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
 
@@ -246,7 +285,7 @@ model PasswordResetToken {
 
 // ---------- 審計日誌（所有關鍵異動） ----------
 model AuditLog {
-  id        String   @id @default(cuid())
+  id        String  @id @default(cuid())
   companyId String? // 公司層事件必填；帳號層事件（如密碼重設）可為空
   userId    String? // 操作者；系統事件（如 Stripe webhook）可為空
   action    String // e.g. "JOURNAL_POST", "INVITE_CREATE", "MFA_ENABLE", "PASSWORD_RESET"
@@ -256,7 +295,7 @@ model AuditLog {
   ip        String?
 
   company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  user    User?   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   createdAt DateTime @default(now())
 
@@ -267,23 +306,195 @@ model AuditLog {
 
 // ---------- 雲端加密草稿備份（伺服器只能存密文，鐵律：雲端無法解密） ----------
 model EncryptedDraft {
-  id            String   @id @default(cuid())
-  userId        String
-  companyId     String?
-  clientDraftId String // 客戶端 UUID，冪等同步
+  id              String    @id @default(cuid())
+  userId          String
+  companyId       String?
+  clientDraftId   String // 客戶端 UUID，冪等同步
   // 密文結構：{ v, iv, ciphertext, tag }（AES-256-GCM）
-  payload       Json
-  version       Int      @default(1)
+  payload         Json
+  version         Int       @default(1)
   // 客戶端 LWW 時間戳（epoch ms，多裝置合併用）
-  clientUpdatedAt BigInt  @default(0)
-  syncedAt      DateTime @default(now())
-  deletedAt     DateTime? // 墓碑：刪除同步
+  clientUpdatedAt BigInt    @default(0)
+  syncedAt        DateTime  @default(now())
+  deletedAt       DateTime? // 墓碑：刪除同步
 
-  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  updatedAt DateTime @updatedAt
 
   @@unique([userId, clientDraftId])
   @@index([userId, updatedAt])
-  updatedAt DateTime @updatedAt
   @@map("encrypted_drafts")
+}
+
+// ============================================================
+// 外部整合 API（/api/integration/v1/*）— 對接 claudecode_account
+//  - 認證：Authorization: Bearer <keyId>.<secret> + HMAC-SHA256 簽章
+//  - secret 只存 SHA-256（驗證用）；另以 AES-256-GCM 加密存一份供 webhook 簽署
+// ============================================================
+
+// ---------- 整合 API client（每間公司可多個 keyId） ----------
+model IntegrationClient {
+  id                  String    @id @default(cuid())
+  companyId           String
+  name                String?
+  keyId               String    @unique // tacc_<hex>
+  secretHash          String // SHA-256(secret)
+  secretEnc           String // v1:<iv>:<tag>:<ciphertext>
+  externalCompanyCode String? // 對應外部系統（claudecode）公司代碼
+  webhookUrl          String? // 出站事件推送目標
+  requireApproval     Boolean   @default(false) // true：分錄先入待批核，不直接入帳
+  enabled             Boolean   @default(true)
+  createdById         String
+  lastUsedAt          DateTime?
+
+  company   Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy User                  @relation("IntegrationClientCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvals IntegrationApproval[]
+  events    IntegrationEvent[]
+  documents IntegrationDocument[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+  @@map("integration_clients")
+}
+
+// ---------- 科目對應（外部 sourceCode -> 本公司 AccountChart.code） ----------
+model IntegrationAccountMapping {
+  id           String @id @default(cuid())
+  companyId    String
+  sourceSystem String @default("claudecode")
+  sourceCode   String
+  targetCode   String
+
+  company Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  account AccountChart @relation(fields: [companyId, targetCode], references: [companyId, code], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, sourceSystem, sourceCode])
+  @@index([companyId])
+  @@map("integration_account_mappings")
+}
+
+// ---------- 往來對象（客戶／供應商，外部系統 externalId 冪等） ----------
+model Party {
+  id         String  @id @default(cuid())
+  companyId  String
+  externalId String
+  name       String
+  type       String  @default("customer") // customer / supplier / other
+  partyNo    String?
+
+  company        Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  journalEntries JournalEntry[]
+  documents      IntegrationDocument[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, externalId])
+  @@map("parties")
+}
+
+// ---------- 期間鎖定（已結帳期間拒絕新分錄／作廢） ----------
+model PeriodLock {
+  id         String  @id @default(cuid())
+  companyId  String
+  period     String // "2026-12"
+  note       String?
+  lockedById String?
+
+  company  Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lockedBy User?   @relation("PeriodLockedBy", fields: [lockedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, period])
+  @@map("period_locks")
+}
+
+// ---------- 待批核分錄（requireApproval 時暫存，批核後才進 hash 鏈） ----------
+model IntegrationApproval {
+  id            String         @id @default(cuid())
+  companyId     String
+  clientId      String
+  sourceEntryId String
+  status        ApprovalStatus @default(PENDING)
+  payload       Json // 已對應科目的正規化分錄（待 postEntry）
+  reviewNote    String?
+  reviewedById  String?
+  postedEntryId String?
+  reviewedAt    DateTime?
+
+  company     Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client      IntegrationClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  reviewedBy  User?             @relation("IntegrationApprovalReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  postedEntry JournalEntry?     @relation("IntegrationApprovalEntry", fields: [postedEntryId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId, status])
+  @@index([companyId, sourceEntryId])
+  @@map("integration_approvals")
+}
+
+// ---------- 出站 webhook 事件（HMAC 簽署推送至 claudecode webhook URL） ----------
+model IntegrationEvent {
+  id          String             @id @default(cuid())
+  companyId   String
+  clientId    String
+  type        String // journal.approved / journal.rejected / journal.posted / journal.voided / period.locked ...
+  entity      String?
+  entityId    String?
+  payload     Json // data 欄位內容
+  status      WebhookEventStatus @default(PENDING)
+  attempts    Int                @default(0)
+  lastError   String?
+  deliveredAt DateTime?
+
+  company Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client  IntegrationClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId, status])
+  @@map("integration_events")
+}
+
+// ---------- 整合上傳文件（單據庫；以 SHA-256 去重） ----------
+model IntegrationDocument {
+  id              String  @id @default(cuid())
+  companyId       String
+  clientId        String?
+  documentType    String // invoice / receipt / quote / bill / other ...
+  documentNo      String?
+  fileName        String
+  mimeType        String?
+  sizeBytes       Int
+  sha256          String
+  content         Bytes
+  sourceId        String?
+  partyExternalId String?
+  entrySourceId   String?
+  entryId         String?
+  partyId         String?
+
+  company Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client  IntegrationClient? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  entry   JournalEntry?      @relation("IntegrationDocumentEntry", fields: [entryId], references: [id], onDelete: SetNull)
+  party   Party?             @relation(fields: [partyId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([companyId, sha256])
+  @@index([companyId, documentType])
+  @@index([companyId, entrySourceId])
+  @@map("integration_documents")
 }
