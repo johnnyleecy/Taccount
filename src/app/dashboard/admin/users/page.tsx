@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { UsersManager } from "@/components/users-manager";
 
-export const metadata = { title: "用戶管理 — TAccounts" };
+export const metadata = { title: "同事帳號 — TAccounts" };
 export const instant = false;
 
 export default async function UsersPage() {
@@ -14,7 +14,7 @@ export default async function UsersPage() {
   }
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold text-slate-900">用戶管理（凍結／解凍）</h1>
+      <h1 className="text-xl font-bold text-slate-900">同事帳號（用戶管理）</h1>
       <UsersManager />
     </div>
   );

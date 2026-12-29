@@ -7,6 +7,9 @@
  */
 import { useState } from "react";
 import { trpc } from "@/lib/trpc/client";
+import { Icon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { friendlyError } from "@/lib/display";
 
 export function MfaManager() {
   const statusQ = trpc.mfa.status.useQuery();
@@ -30,7 +33,7 @@ export function MfaManager() {
       setSetup(r);
       setPassword("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "密碼驗證失敗");
+      setError(friendlyError(e));
     }
   }
 
@@ -41,10 +44,10 @@ export function MfaManager() {
       await confirmM.mutateAsync({ secret: setup.secret, totp: code });
       setSetup(null);
       setCode("");
-      setMsg("✅ MFA 已啟用");
+      setMsg("✅ 登入雙重認證已開啟，下次登入要輸入驗證器顯示嘅 6 位數字");
       statusQ.refetch();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "確認失敗");
+      setError(friendlyError(e));
     }
   }
 
@@ -53,12 +56,12 @@ export function MfaManager() {
     setMsg(null);
     try {
       await disableM.mutateAsync({ password, totp: code });
-      setMsg("✅ MFA 已停用");
+      setMsg("✅ 登入雙重認證已停用，之後登入只需要密碼");
       setPassword("");
       setCode("");
       statusQ.refetch();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "停用失敗");
+      setError(friendlyError(e));
     }
   }
 
@@ -69,13 +72,16 @@ export function MfaManager() {
       <div className="bg-white rounded-xl border border-slate-200 p-6">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="font-semibold">雙因素認證（TOTP）</h2>
+            <h2 className="font-semibold">登入雙重認證（驗證器 App）</h2>
+            <p className="text-xs text-slate-500 mt-1">
+              開啟後，每次登入除咗密碼，仲要輸入手機驗證器 App 顯示嘅 6 位數字。
+            </p>
             <p className="text-sm text-slate-500 mt-1">
               狀態：
               {enabled ? (
-                <span className="text-green-600 font-medium">已啟用</span>
+                <span className="text-green-600 font-medium">已開啟</span>
               ) : (
-                <span className="text-red-500 font-medium">未啟用</span>
+                <span className="text-red-500 font-medium">未開啟</span>
               )}
             </p>
           </div>
@@ -87,16 +93,18 @@ export function MfaManager() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="輸入密碼以開始設定"
+              placeholder="先輸入而家嘅密碼"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
-            <button
+            <Button
+              variant="primary"
+              loading={beginM.isPending}
+              disabled={!password}
+              icon={<Icon name="key" size={16} />}
               onClick={begin}
-              disabled={beginM.isPending || !password}
-              className="rounded-lg bg-blue-600 text-white px-5 py-2 text-sm hover:bg-blue-700 disabled:opacity-50"
             >
-              產生金鑰
-            </button>
+              開始設定雙重認證
+            </Button>
           </div>
         )}
 
@@ -104,31 +112,33 @@ export function MfaManager() {
           <div className="mt-4 space-y-3">
             <div className="rounded-lg bg-slate-50 border border-slate-200 p-4 space-y-2">
               <p className="text-sm text-slate-600">
-                在驗證器應用（Google Authenticator / Authy 等）手動輸入以下金鑰：
+                用手機驗證器 App（例如 Google Authenticator / Authy）輸入以下金鑰：
               </p>
               <p className="font-mono text-sm bg-white rounded p-2 break-all border border-slate-200">
                 {setup.secret}
               </p>
               <details className="text-xs text-slate-500">
-                <summary>otpauth URI（供進階匯入）</summary>
+                <summary>進階：用連結匯入（otpauth URI）</summary>
                 <p className="font-mono break-all mt-1">{setup.uri}</p>
               </details>
             </div>
             <input
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="輸入驗證器顯示的 6 位數"
+              placeholder="輸入驗證器顯示嘅 6 位數字"
               maxLength={6}
               inputMode="numeric"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tracking-[0.3em]"
             />
-            <button
+            <Button
+              variant="primary"
+              loading={confirmM.isPending}
+              disabled={code.length !== 6}
+              icon={<Icon name="shield" size={16} />}
               onClick={confirm}
-              disabled={confirmM.isPending || code.length !== 6}
-              className="rounded-lg bg-green-600 text-white px-5 py-2 text-sm hover:bg-green-700 disabled:opacity-50"
             >
-              確認並啟用
-            </button>
+              確認並開啟雙重認證
+            </Button>
           </div>
         )}
 
@@ -138,24 +148,26 @@ export function MfaManager() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="密碼"
+              placeholder="而家嘅密碼"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
             <input
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="現行 TOTP 驗證碼"
+              placeholder="而家驗證器顯示嘅 6 位數字"
               maxLength={6}
               inputMode="numeric"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tracking-[0.3em]"
             />
-            <button
+            <Button
+              variant="danger"
+              loading={disableM.isPending}
+              disabled={!password || code.length !== 6}
+              icon={<Icon name="trash" size={16} />}
               onClick={disable}
-              disabled={disableM.isPending || !password || code.length !== 6}
-              className="rounded-lg bg-red-600 text-white px-5 py-2 text-sm hover:bg-red-700 disabled:opacity-50"
             >
-              停用 MFA
-            </button>
+              停用雙重認證
+            </Button>
           </div>
         )}
 

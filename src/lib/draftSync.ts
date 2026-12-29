@@ -95,7 +95,8 @@ async function pushLocalChanges(
     .filter(
       (d) =>
         Math.max(d.updatedAt, d.deletedAt ?? 0) > lastSyncAt &&
-        d.postedEntryId === null, // 已推送成功的正式分錄草稿不再同步
+        // 已入帳草稿保留墓碑（deletedAt）推送到雲端刪除備份；未入帳草稿照常同步
+        (d.postedEntryId === null || d.deletedAt !== null),
     )
     .toArray();
   if (dirty.length === 0) return 0;
@@ -115,11 +116,15 @@ async function pushLocalChanges(
   return dirty.length;
 }
 
-/** 標記草稿已成為正式分錄（停止雲端同步並清除本地） */
+/** 標記草稿已成為正式分錄（保留本地墓碑，下次同步會刪除雲端加密備份） */
 export async function markDraftPosted(draftId: string, entryId: string): Promise<void> {
   const db = getLocalDB();
-  await db.drafts.update(draftId, { postedEntryId: entryId });
-  await db.drafts.delete(draftId);
+  const now = Date.now();
+  await db.drafts.update(draftId, {
+    postedEntryId: entryId,
+    deletedAt: now,
+    updatedAt: now,
+  });
 }
 
 /** 產生離線草稿（尚未連線或尚未登入金鑰時） */

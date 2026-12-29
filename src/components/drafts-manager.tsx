@@ -12,6 +12,10 @@ import { getLocalDB } from "@/lib/db";
 import { getDraftKey, type EncryptedPayload } from "@/lib/crypto";
 import { syncDrafts } from "@/lib/draftSync";
 import { vanillaTrpc } from "@/lib/trpc/vanilla";
+import { Icon } from "@/components/icons";
+import { Button, ButtonLink, buttonClasses } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { formatDateTime, friendlyError } from "@/lib/display";
 
 export function DraftsManager() {
   const drafts = useLiveQuery(
@@ -24,11 +28,12 @@ export function DraftsManager() {
   );
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; description: string } | null>(null);
   const keyUnlocked = !!getDraftKey();
 
   async function doSync() {
     if (!getDraftKey()) {
-      setResult("⚠️ 草稿金鑰未解鎖：請先登出再重新登入（金鑰由登入密碼派生）");
+      setResult("⚠️ 登入金鑰未解鎖：請先登出再重新登入一次（金鑰由登入密碼產生）");
       return;
     }
     setBusy(true);
@@ -46,9 +51,9 @@ export function DraftsManager() {
           await vanillaTrpc.draft.push.mutate(d);
         },
       });
-      setResult(`同步完成：下拉 ${r.pulled} 筆、上推 ${r.pushed} 筆 ✅`);
+      setResult(`✅ 同步完成：下載 ${r.pulled} 筆、上傳 ${r.pushed} 筆`);
     } catch (e) {
-      setResult(`同步失敗：${e instanceof Error ? e.message : "網路錯誤"}`);
+      setResult(`同步失敗：${friendlyError(e)}`);
     } finally {
       setBusy(false);
     }
@@ -65,65 +70,83 @@ export function DraftsManager() {
       <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="font-semibold text-slate-900">本機草稿（IndexedDB）</h2>
+            <h2 className="font-semibold text-slate-900">呢部機嘅未入帳草稿</h2>
             <p className="text-xs text-slate-500 mt-1">
-              草稿明文僅存在此瀏覽器；雲端只保存加密備份，伺服器無法解密。
+              草稿只會存喺呢個瀏覽器；撳同步時會先加密再備份到雲端，伺服器都睇唔到內容。
             </p>
           </div>
           <div className="flex items-center gap-3">
             {!keyUnlocked && (
               <span className="text-xs text-amber-600">
-                ⚠️ 金鑰未解鎖（請重新登入以派生草稿金鑰）
+                ⚠️ 登入金鑰未解鎖（請重新登入一次）
               </span>
             )}
-            <button
+            <Button
+              variant="primary"
+              loading={busy}
+              icon={<Icon name="send" size={16} />}
               onClick={doSync}
-              disabled={busy}
-              className="rounded-lg bg-blue-600 text-white px-4 py-2 text-sm hover:bg-blue-700 disabled:opacity-50"
+              title={keyUnlocked ? "加密後同步草稿到雲端備份" : "請重新登入以解鎖草稿備份"}
             >
-              {busy ? "同步中…" : "與雲端同步（加密）"}
-            </button>
+              {busy ? "同步中…" : "同步草稿到雲端（加密）"}
+            </Button>
           </div>
         </div>
-        {result && <p className="text-sm text-slate-600">{result}</p>}
+        {result && (
+          <p role="status" className="text-sm text-slate-600">
+            {result}
+          </p>
+        )}
       </div>
 
       {!drafts || drafts.length === 0 ? (
-        <p className="text-sm text-slate-500">尚無草稿。</p>
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-8 text-center text-sm text-slate-500 space-y-3">
+          <p>未有未入帳草稿。去「記一筆帳」寫一筆，可以選擇先存做草稿。</p>
+          <ButtonLink href="/dashboard/entries/new" variant="primary" size="sm" icon={<Icon name="plus" size={14} />}>
+            記一筆帳
+          </ButtonLink>
+        </div>
       ) : (
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-slate-500 bg-slate-50 border-b border-slate-200">
                 <th className="py-2 px-4">日期</th>
-                <th className="py-2 px-4">摘要</th>
-                <th className="py-2 px-4">明細數</th>
+                <th className="py-2 px-4">做乜</th>
+                <th className="py-2 px-4">明細行數</th>
                 <th className="py-2 px-4">最後修改</th>
-                <th className="py-2 px-4"></th>
+                <th className="py-2 px-4 text-right">操作</th>
               </tr>
             </thead>
             <tbody>
               {drafts.map((d) => (
                 <tr key={d.id} className="border-b border-slate-100">
                   <td className="py-2 px-4">{d.entryDate}</td>
-                  <td className="py-2 px-4">{d.description || "（無摘要）"}</td>
+                  <td className="py-2 px-4">{d.description || "（未填做乜）"}</td>
                   <td className="py-2 px-4">{d.lines.length}</td>
                   <td className="py-2 px-4 text-slate-500">
-                    {new Date(d.updatedAt).toLocaleString()}
+                    {formatDateTime(d.updatedAt)}
                   </td>
-                  <td className="py-2 px-4 space-x-2">
-                    <Link
-                      href={`/dashboard/entries/new?draft=${d.id}`}
-                      className="text-blue-600 hover:underline text-xs"
-                    >
-                      編輯
-                    </Link>
-                    <button
-                      onClick={() => removeDraft(d.id)}
-                      className="text-red-500 hover:underline text-xs"
-                    >
-                      刪除
-                    </button>
+                  <td className="py-2 px-4">
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      <Link
+                        href={`/dashboard/entries/new?draft=${d.id}`}
+                        className={buttonClasses("ghost", "sm")}
+                      >
+                        <Icon name="pen" size={14} />
+                        編輯草稿
+                      </Link>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        icon={<Icon name="trash" size={14} />}
+                        onClick={() =>
+                          setDeleteTarget({ id: d.id, description: d.description || "（未填做乜）" })
+                        }
+                      >
+                        刪除草稿
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -131,6 +154,30 @@ export function DraftsManager() {
           </table>
         </div>
       )}
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="刪除草稿？"
+        caption="刪除後喺畫面還原唔到"
+        confirmLabel="確認刪除草稿"
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          await removeDraft(deleteTarget.id);
+          setDeleteTarget(null);
+          setResult("✅ 已刪除草稿");
+        }}
+        onCancel={() => setDeleteTarget(null)}
+        consequence={
+          "草稿會由呢個瀏覽器移除（標記為已刪除）\n如果之前同步過，下次「同步草稿到雲端」會一併刪除雲端加密備份"
+        }
+      >
+        {deleteTarget && (
+          <>
+            <p className="font-semibold text-slate-900">{deleteTarget.description}</p>
+            <p className="text-xs text-slate-500">呢部機嘅草稿編號：{deleteTarget.id}</p>
+          </>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

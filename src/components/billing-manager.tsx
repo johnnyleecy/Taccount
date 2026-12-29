@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { trpc } from "@/lib/trpc/client";
+import { Icon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { formatDate, friendlyError } from "@/lib/display";
 
 const STATUS_LABEL: Record<string, { label: string; className: string }> = {
   ACTIVE: { label: "已生效", className: "text-green-700 bg-green-50 border-green-200" },
@@ -23,7 +26,7 @@ export function BillingManager() {
       const res = await fetch(`/api/stripe/${kind}`, { method: "POST" });
       const body = await res.json();
       if (!res.ok) {
-        setError(body.message ?? "操作失敗");
+        setError(friendlyError(body.message ?? "操作失敗"));
         return;
       }
       window.location.href = body.url;
@@ -35,7 +38,7 @@ export function BillingManager() {
   }
 
   if (q.isLoading) return <p className="text-sm text-slate-500">載入中…</p>;
-  if (q.error) return <p className="text-sm text-red-600">{q.error.message}</p>;
+  if (q.error) return <p className="text-sm text-red-600">{friendlyError(q.error)}</p>;
   if (!q.data) return null;
 
   const s = STATUS_LABEL[q.data.subscriptionStatus] ?? STATUS_LABEL.INACTIVE;
@@ -56,41 +59,50 @@ export function BillingManager() {
         <div className="flex items-center justify-between">
           <span className="text-sm text-slate-600">本期帳單到期日</span>
           <span className="text-sm font-mono">
-            {new Date(q.data.currentPeriodEnd).toLocaleDateString()}
+            {formatDate(q.data.currentPeriodEnd)}
           </span>
         </div>
       )}
 
       {q.data.subscriptionStatus !== "ACTIVE" && (
         <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-          訂閱未生效期間，公司成員（OWNER 除外）將無法登入。
+          付款未生效期間，除咗老闆之外，其他同事都無法登入。
         </p>
       )}
 
       {q.data.isOwner && (
-        <div className="flex gap-3 pt-2">
-          <button
+        <div className="flex flex-col gap-3 pt-2 sm:flex-row">
+          <Button
+            variant="primary"
+            loading={busy === "checkout"}
             disabled={busy !== null || !q.data.priceConfigured}
+            title={!q.data.priceConfigured ? "系統未設定付款計劃，暫時未能付款" : undefined}
+            icon={<Icon name="card" size={16} />}
             onClick={() => openSession("checkout")}
-            className="rounded-lg bg-blue-600 text-white px-5 py-2 text-sm hover:bg-blue-700 disabled:opacity-50"
           >
-            {busy === "checkout" ? "處理中…" : q.data.subscriptionStatus === "ACTIVE" ? "更新訂閱" : "訂閱付款"}
-          </button>
+            {busy === "checkout"
+              ? "處理中…"
+              : q.data.subscriptionStatus === "ACTIVE"
+                ? "更新付款方式"
+                : "開始訂閱"}
+          </Button>
           {q.data.subscriptionStatus === "ACTIVE" && (
-            <button
+            <Button
+              variant="secondary"
+              loading={busy === "portal"}
               disabled={busy !== null || !q.data.priceConfigured}
+              title={!q.data.priceConfigured ? "系統未設定付款計劃，暫時未能付款" : undefined}
               onClick={() => openSession("portal")}
-              className="rounded-lg border border-slate-300 px-5 py-2 text-sm hover:bg-slate-50 disabled:opacity-50"
             >
-              {busy === "portal" ? "處理中…" : "管理訂閱（取消／更新卡片）"}
-            </button>
+              {busy === "portal" ? "處理中…" : "管理付款同帳單"}
+            </Button>
           )}
         </div>
       )}
 
       {!q.data.priceConfigured && (
-        <p className="text-xs text-slate-400">
-          尚未設定 Stripe 金鑰（STRIPE_SECRET_KEY / STRIPE_PRICE_ID），付款功能未啟用。
+        <p className="text-xs text-slate-500">
+          系統未設定付款功能（Stripe），暫時未能付款，請聯絡管理員。
         </p>
       )}
       {error && <p className="text-sm text-red-600">{error}</p>}

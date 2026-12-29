@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import Link from "next/link";
 
 export function ForgotPasswordForm() {
@@ -22,7 +23,7 @@ export function ForgotPasswordForm() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.message ?? "請求失敗");
+        setError(data.message ?? "寄出失敗，請再試一次");
         return;
       }
       setResult(data);
@@ -65,13 +66,9 @@ export function ForgotPasswordForm() {
           )}
         </div>
       )}
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full rounded-lg bg-blue-600 text-white py-2 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
-      >
+      <Button type="submit" variant="primary" loading={loading} className="w-full">
         {loading ? "寄送中…" : "寄出重設連結"}
-      </button>
+      </Button>
       <p className="text-sm text-center">
         <Link href="/login" className="text-blue-600 hover:underline">
           ← 回到登入頁

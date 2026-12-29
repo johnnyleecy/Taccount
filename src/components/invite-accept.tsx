@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
+import { friendlyError, roleLabel } from "@/lib/display";
 
 type Check = Awaited<ReturnType<typeof import("@/server/invite").checkInvitation>>;
 
@@ -49,7 +51,7 @@ export function InviteAccept({ token, check }: { token: string; check: Check }) 
           router.push(`/login?callbackUrl=${encodeURIComponent(`/invite/${token}`)}`);
           return;
         }
-        setError(data.message ?? "接受邀請失敗");
+        setError(friendlyError(data.message ?? "接受邀請失敗"));
         return;
       }
       // 新使用者：建立成功後自動登入
@@ -73,14 +75,14 @@ export function InviteAccept({ token, check }: { token: string; check: Check }) 
       <p className="text-sm text-slate-600">
         <span className="font-medium text-slate-900">{check.companyName}</span> 邀請{" "}
         <span className="font-medium text-slate-900">{check.email}</span> 加入，角色：{" "}
-        <span className="font-medium">{check.role}</span>
+        <span className="font-medium">{roleLabel(check.role)}</span>
       </p>
 
       {done ? (
-        <p className="text-green-600 text-sm">✅ 已成功加入，正在前往儀表板…</p>
+        <p className="text-green-600 text-sm">✅ 已成功加入，正在前往主頁…</p>
       ) : check.userExists ? (
         <>
-          <p className="text-sm text-slate-600">此信箱已有帳號，請先登入後再接受邀請。</p>
+          <p className="text-sm text-slate-600">呢個電郵已經有帳號，請先登入之後再接受邀請。</p>
           <Link
             href={`/login?callbackUrl=${encodeURIComponent(`/invite/${token}`)}`}
             className="block w-full text-center rounded-lg bg-blue-600 text-white py-2 text-sm font-medium hover:bg-blue-700"
@@ -117,13 +119,9 @@ export function InviteAccept({ token, check }: { token: string; check: Check }) 
             />
           </div>
           {error && <p className="text-sm text-red-600">{error}</p>}
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-lg bg-blue-600 text-white py-2 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
-          >
-            {loading ? "處理中…" : "建立帳號並接受邀請"}
-          </button>
+          <Button type="submit" variant="primary" loading={loading} className="w-full">
+            {loading ? "處理中…" : "建立帳號並加入"}
+          </Button>
         </form>
       )}
     </div>

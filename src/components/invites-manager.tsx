@@ -6,12 +6,15 @@
  */
 import { useState } from "react";
 import { trpc } from "@/lib/trpc/client";
+import { Icon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { formatDate, formatDateTime, friendlyError, roleLabel } from "@/lib/display";
 
 const ROLES = [
-  { value: "ACCOUNTANT", label: "會計" },
-  { value: "ADMIN", label: "管理員" },
-  { value: "VIEWER", label: "唯讀" },
-  { value: "OWNER", label: "擁有者" },
+  { value: "ACCOUNTANT", label: "會計（可以記帳）" },
+  { value: "ADMIN", label: "管理員（可以管理同事同邀請）" },
+  { value: "VIEWER", label: "只可睇（唔可以改帳）" },
+  { value: "OWNER", label: "老闆・管理員" },
 ];
 
 export function InvitesManager() {
@@ -19,6 +22,7 @@ export function InvitesManager() {
   const [role, setRole] = useState("ACCOUNTANT");
   const [createdLink, setCreatedLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [now] = useState(() => Date.now());
   const listQ = trpc.invite.list.useQuery();
   const createM = trpc.invite.create.useMutation();
 
@@ -31,17 +35,17 @@ export function InvitesManager() {
       setEmail("");
       listQ.refetch();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "建立失敗");
+      setError(friendlyError(err));
     }
   }
 
   return (
     <div className="space-y-6">
       <form onSubmit={create} className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
-        <h2 className="font-semibold">發送邀請</h2>
-        <div className="grid grid-cols-3 gap-4">
-          <div className="col-span-2">
-            <label className="block text-sm font-medium text-slate-700 mb-1">Email</label>
+        <h2 className="font-semibold">建立同事邀請</h2>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="sm:col-span-2">
+            <label className="block text-sm font-medium text-slate-700 mb-1">電郵</label>
             <input
               type="email"
               required
@@ -52,7 +56,7 @@ export function InvitesManager() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">角色</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">對方角色（可以用乜）</label>
             <select
               value={role}
               onChange={(e) => setRole(e.target.value)}
@@ -67,17 +71,18 @@ export function InvitesManager() {
           </div>
         </div>
         {error && <p className="text-sm text-red-600">{error}</p>}
-        <button
+        <Button
           type="submit"
-          disabled={createM.isPending}
-          className="rounded-lg bg-blue-600 text-white px-5 py-2 text-sm hover:bg-blue-700 disabled:opacity-50"
+          variant="primary"
+          loading={createM.isPending}
+          icon={<Icon name="mail" size={16} />}
         >
-          產生邀請連結（7 天有效）
-        </button>
+          建立邀請連結（7 日內有效）
+        </Button>
         {createdLink && (
-          <div className="rounded-lg bg-amber-50 border border-amber-200 p-4 space-y-2">
+          <div className="rounded-lg bg-amber-50 border border-amber-200 p-4 space-y-2" role="status">
             <p className="text-sm font-medium text-amber-800">
-              ⚠️ 此連結只顯示一次，請立即複製給受邀者：
+              ✅ 已建立邀請連結。⚠️ 呢條連結只會顯示一次，請即刻複製俾對方：
             </p>
             <p className="font-mono text-xs break-all bg-white rounded p-2 border border-amber-200">
               {typeof window !== "undefined" ? `${window.location.origin}${createdLink}` : createdLink}
@@ -87,37 +92,45 @@ export function InvitesManager() {
       </form>
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <h2 className="font-semibold px-6 pt-5">邀請紀錄</h2>
+        <h2 className="font-semibold px-6 pt-5">已發出嘅邀請</h2>
         <table className="w-full text-sm mt-3">
           <thead>
             <tr className="text-left text-slate-500 bg-slate-50 border-b border-slate-200">
-              <th className="py-2 px-6">Email</th>
+              <th className="py-2 px-6">電郵</th>
               <th className="py-2 px-4">角色</th>
-              <th className="py-2 px-4">發送者</th>
+              <th className="py-2 px-4">邀請人</th>
               <th className="py-2 px-4">建立時間</th>
               <th className="py-2 px-4">有效至</th>
               <th className="py-2 px-4">狀態</th>
             </tr>
           </thead>
           <tbody>
-            {(listQ.data ?? []).map((inv) => (
-              <tr key={inv.id} className="border-b border-slate-100">
-                <td className="py-2 px-6">{inv.email}</td>
-                <td className="py-2 px-4">{inv.role}</td>
-                <td className="py-2 px-4 text-slate-500">{inv.inviter.name ?? inv.inviter.email}</td>
-                <td className="py-2 px-4 text-slate-500">{new Date(inv.createdAt).toLocaleString()}</td>
-                <td className="py-2 px-4 text-slate-500">{new Date(inv.expiresAt).toLocaleDateString()}</td>
-                <td className="py-2 px-4">
-                  {inv.acceptedAt ? (
-                    <span className="text-green-600">已接受</span>
-                  ) : inv.expiresAt.getTime() < Date.now() ? (
-                    <span className="text-red-500">已過期</span>
-                  ) : (
-                    <span className="text-amber-600">待接受</span>
-                  )}
+            {(listQ.data ?? []).length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-6 px-6 text-center text-slate-500">
+                  仲未發出過邀請。
                 </td>
               </tr>
-            ))}
+            ) : (
+              (listQ.data ?? []).map((inv) => (
+                <tr key={inv.id} className="border-b border-slate-100">
+                  <td className="py-2 px-6">{inv.email}</td>
+                  <td className="py-2 px-4">{roleLabel(inv.role)}</td>
+                  <td className="py-2 px-4 text-slate-500">{inv.inviter.name ?? inv.inviter.email}</td>
+                  <td className="py-2 px-4 text-slate-500">{formatDateTime(inv.createdAt)}</td>
+                  <td className="py-2 px-4 text-slate-500">{formatDate(inv.expiresAt)}</td>
+                  <td className="py-2 px-4">
+                    {inv.acceptedAt ? (
+                      <span className="text-green-600">已接受邀請</span>
+                    ) : inv.expiresAt.getTime() < now ? (
+                      <span className="text-red-500">已過期</span>
+                    ) : (
+                      <span className="text-amber-600">等對方接受</span>
+                    )}
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { AuditList } from "@/components/audit-list";
 
-export const metadata = { title: "審計日誌 — TAccounts" };
+export const metadata = { title: "操作紀錄 — TAccounts" };
 export const instant = false;
 
 export default async function AuditPage() {
@@ -14,7 +14,7 @@ export default async function AuditPage() {
   }
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold text-slate-900">審計日誌（Audit Log）</h1>
+      <h1 className="text-xl font-bold text-slate-900">操作紀錄（審計日誌）</h1>
       <AuditList />
     </div>
   );

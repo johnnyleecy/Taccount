@@ -5,6 +5,7 @@
  * 送出成功後 /setup 將永久關閉（系統已有使用者）。
  */
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 
 export function SetupForm({ requiresToken }: { requiresToken: boolean }) {
@@ -63,12 +64,12 @@ export function SetupForm({ requiresToken }: { requiresToken: boolean }) {
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <div className="rounded-lg bg-blue-50 border border-blue-200 px-4 py-3 text-sm text-blue-800">
-        首次安裝：建立系統第一位管理員（OWNER）與第一間公司。
-        完成後此頁面將永久關閉。
+        首次安裝：建立系統第一位老闆（OWNER）同第一間公司。
+        完成後呢頁會永久關閉。
       </div>
 
       <div>
-        <h2 className="text-sm font-semibold text-slate-700 mb-2">管理員帳號</h2>
+        <h2 className="text-sm font-semibold text-slate-700 mb-2">老闆帳號（管理員）</h2>
         <div className="space-y-3">
           <input className={input} placeholder="姓名" required maxLength={50}
             value={form.name} onChange={(e) => set("name", e.target.value)} />
@@ -100,13 +101,9 @@ export function SetupForm({ requiresToken }: { requiresToken: boolean }) {
       )}
 
       {error && <p className="text-sm text-red-600">{error}</p>}
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full rounded-lg bg-blue-600 text-white py-2.5 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
-      >
+      <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">
         {loading ? "安裝中…" : "完成安裝"}
-      </button>
+      </Button>
     </form>
   );
 }

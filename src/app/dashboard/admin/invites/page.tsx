@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { InvitesManager } from "@/components/invites-manager";
 
-export const metadata = { title: "成員邀請 — TAccounts" };
+export const metadata = { title: "邀請同事 — TAccounts" };
 export const instant = false;
 
 export default async function InvitesPage() {
@@ -15,7 +15,7 @@ export default async function InvitesPage() {
   }
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold text-slate-900">成員邀請（Admin 邀請制）</h1>
+      <h1 className="text-xl font-bold text-slate-900">邀請同事（成員邀請）</h1>
       <InvitesManager />
     </div>
   );

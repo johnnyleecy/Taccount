@@ -1,6 +1,11 @@
 "use client";
 
 import { trpc } from "@/lib/trpc/client";
+import { Icon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { InfoTip } from "@/components/ui/info-tip";
+import { friendlyError } from "@/lib/display";
+import { markOnboardingStep } from "@/lib/onboarding";
 
 /**
  * Hash 鏈完整性校驗工具：
@@ -13,7 +18,8 @@ export function ChainVerify() {
   });
 
   async function run() {
-    await verifyQ.refetch();
+    const res = await verifyQ.refetch();
+    if (res.data) markOnboardingStep("verifyRan");
   }
 
   const result = verifyQ.data;
@@ -21,17 +27,25 @@ export function ChainVerify() {
   return (
     <div className="space-y-4">
       <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
-        <p className="text-sm text-slate-600">
-          系統會依序重新計算每一筆正式分錄的 SHA-256 雜湊，並與資料庫儲存值比對。
-          若有人在後台直接以 SQL 修改歷史會計數據，雜湊鏈會在此斷裂。
+        <p className="inline-flex items-start gap-1.5 text-sm text-slate-600">
+          <span>
+            系統會逐筆重新計算防改紀錄碼（hash 鏈），再同資料庫存檔比對。
+            如果有人在後台直接改過帳目，呢度會即刻顯示邊一筆有問題。
+          </span>
+          <InfoTip text="帳目防改檢查：逐筆重算防改紀錄碼，確認帳目冇被人改過。" />
         </p>
-        <button
+        <Button
+          variant="primary"
+          loading={verifyQ.isFetching}
+          icon={<Icon name="shield" size={16} />}
           onClick={run}
-          disabled={verifyQ.isFetching}
-          className="rounded-lg bg-blue-600 text-white px-5 py-2 text-sm hover:bg-blue-700 disabled:opacity-50"
         >
-          {verifyQ.isFetching ? "校驗中…" : "開始完整校驗"}
-        </button>
+          {verifyQ.isFetching ? "檢查中…" : "重新檢查全部分錄"}
+        </Button>
+
+        {verifyQ.error && (
+          <p className="text-sm text-red-600">{friendlyError(verifyQ.error)}</p>
+        )}
 
         {result && (
           <div
@@ -42,25 +56,25 @@ export function ChainVerify() {
             {result.ok ? (
               <div className="space-y-2">
                 <p className="font-semibold text-green-700">
-                  ✅ Hash 鏈完整 — 共校驗 {result.checked} 筆分錄，未發現任何竄改
+                  ✅ 通過 — 已檢查 {result.checked} 筆帳目，暫時冇發現被人改過
                 </p>
                 <p className="text-xs text-green-600 font-mono">
-                  創世區塊：{result.genesisHash}
+                  起始防改碼：{result.genesisHash}
                 </p>
               </div>
             ) : (
               <div className="space-y-2">
                 <p className="font-semibold text-red-700">
-                  🚨 偵測到 {result.broken.length} 處鏈結斷裂！歷史資料可能已被竄改！
+                  🚨 發現 {result.broken.length} 處防改紀錄對唔上！帳目可能被人改過！
                 </p>
                 {result.broken.map((b) => (
                   <div
                     key={b.entryNo}
                     className="text-xs bg-white rounded border border-red-200 p-3 space-y-1"
                   >
-                    <p>分錄 #{b.entryNo}</p>
-                    <p className="font-mono break-all">資料庫值：{b.stored}</p>
-                    <p className="font-mono break-all">重算預期：{b.expected}</p>
+                    <p>帳目 #{b.entryNo}</p>
+                    <p className="font-mono break-all">資料庫儲存嘅防改碼：{b.stored}</p>
+                    <p className="font-mono break-all">重新計算應得嘅防改碼：{b.expected}</p>
                   </div>
                 ))}
               </div>

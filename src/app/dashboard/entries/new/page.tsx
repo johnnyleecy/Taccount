@@ -1,6 +1,7 @@
 import { EntryForm } from "@/components/entry-form";
 
-export const metadata = { title: "新增分錄 — TAccounts" };
+export const metadata = { title: "記一筆帳（新增分錄） — TAccounts" };
+export const instant = false; // searchParams 讀取 draft id，需動態渲染
 
 export default async function NewEntryPage({
   searchParams,
@@ -11,10 +12,10 @@ export default async function NewEntryPage({
   return (
     <div className="max-w-4xl mx-auto space-y-4">
       <h1 className="text-xl font-bold text-slate-900">
-        {draft ? "編輯草稿" : "新增分錄"}
-        <span className="ml-3 text-xs font-normal text-slate-500">
-          本地驗證通過後才可推送；伺服器會二次覆核並寫入防竄改雜湊鏈
-        </span>
+        {draft ? "編輯未入帳草稿" : "記一筆帳"}
+        {!draft && (
+          <span className="ml-2 text-sm font-normal text-slate-500">（新增分錄）</span>
+        )}
       </h1>
       <EntryForm draftId={draft} />
     </div>

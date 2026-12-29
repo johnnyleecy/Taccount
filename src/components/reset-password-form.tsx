@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
@@ -27,7 +28,7 @@ export function ResetPasswordForm({ token, email }: { token: string; email: stri
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.message ?? "重設失敗");
+        setError(data.message ?? "重設密碼失敗，請再試一次");
         return;
       }
       router.push("/login?reset=done");
@@ -60,13 +61,9 @@ export function ResetPasswordForm({ token, email }: { token: string; email: stri
         className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
       />
       {error && <p className="text-sm text-red-600">{error}</p>}
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full rounded-lg bg-blue-600 text-white py-2 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
-      >
+      <Button type="submit" variant="primary" loading={loading} className="w-full">
         {loading ? "更新中…" : "更新密碼"}
-      </button>
+      </Button>
       <p className="text-sm text-center">
         <Link href="/login" className="text-blue-600 hover:underline">
           ← 回到登入頁

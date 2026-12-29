@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { deriveDraftKey, setDraftKey } from "@/lib/crypto";
+import { friendlyError } from "@/lib/display";
 
 /**
  * 登入表單：密碼驗證通過後於瀏覽器端以同一密碼派生草稿加密金鑰
@@ -27,9 +29,9 @@ export function LoginForm() {
   const urlCode = searchParams.get("code");
   const urlMessage =
     urlCode === "ACCOUNT_FROZEN"
-      ? "此帳號已被凍結，請聯絡管理員"
+      ? "呢個帳號已被凍結，請聯絡管理員"
       : urlCode === "SUBSCRIPTION_INACTIVE"
-        ? "所屬公司訂閱未生效，請聯絡公司負責人完成付款"
+        ? "公司付款未生效，請聯絡老闆完成付款"
         : null;
 
   async function onSubmit(e: React.FormEvent) {
@@ -43,21 +45,21 @@ export function LoginForm() {
         password,
         totp: totp || undefined,
       });
-      if (!res) throw new Error("網路錯誤");
+      if (!res) throw new Error("網路錯誤，請再試一次");
 
       if (res.error) {
         // next-auth v5 beta：自訂錯誤碼在 res.code，res.error 固定為 CredentialsSignin
         if (res.code === "ACCOUNT_FROZEN") {
-          setError("此帳號已被凍結，請聯絡管理員");
+          setError("呢個帳號已被凍結，請聯絡管理員");
         } else if (res.code === "SUBSCRIPTION_INACTIVE") {
-          setError("所屬公司訂閱未生效，請聯絡公司負責人完成付款");
+          setError("公司付款未生效，請聯絡老闆完成付款");
         } else if (res.code === "MFA_REQUIRED") {
           setMfaRequired(true);
-          setError("此帳號已啟用 MFA，請輸入驗證器上的 6 位數驗證碼");
+          setError("呢個帳號已開啟雙重認證，請輸入驗證器顯示嘅 6 位數字");
         } else if (res.code === "INVALID_TOTP") {
-          setError("MFA 驗證碼錯誤，請重試");
+          setError("驗證器驗證碼唔啱，請再試一次");
         } else {
-          setError("帳號或密碼錯誤");
+          setError("電郵或密碼錯誤");
         }
         return;
       }
@@ -86,7 +88,7 @@ export function LoginForm() {
     <form onSubmit={onSubmit} className="space-y-4">
       {justSetUp && (
         <p className="text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg px-3 py-2">
-          ✅ 安裝完成！請用剛才設定的管理員帳號登入。
+          ✅ 安裝完成！請用啱啱設定嘅管理員帳號登入。
         </p>
       )}
       {justReset && (
@@ -123,7 +125,7 @@ export function LoginForm() {
       </div>
       {mfaRequired && (
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">MFA 驗證碼</label>
+          <label className="block text-sm font-medium text-slate-700 mb-1">驗證器 6 位數字</label>
           <input
             type="text"
             inputMode="numeric"
@@ -137,14 +139,10 @@ export function LoginForm() {
           />
         </div>
       )}
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full rounded-lg bg-blue-600 text-white py-2 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
-      >
+      {error && <p role="alert" className="text-sm text-red-600">{friendlyError(error)}</p>}
+      <Button type="submit" variant="primary" loading={loading} className="w-full">
         {loading ? "登入中…" : "登入"}
-      </button>
+      </Button>
       <p className="text-sm text-center">
         <a href="/forgot-password" className="text-blue-600 hover:underline">
           忘記密碼？
