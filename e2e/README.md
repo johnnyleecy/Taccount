@@ -11,8 +11,10 @@ npm run test:e2e
 - `global-setup.ts` / `global-teardown.ts`：透過 `e2e/db-cli.ts` 建立及清除獨立測試公司 **PW**
   和 4 個測試帳號（老闆／管理員／會計／只可睇），**唔會改動 LAC / DEMO / ADMIN 現有資料**。
 - 測試輸出 `test-results/` 已加入 `.gitignore`。
+- `e2e/db.ts` 的 `clearTestRateLimits()` 只會喺測試 setup/teardown 清除 Redis `rl:*` 速率限制 key，
+  避免連續跑測試被上一輪 5/15min 限流影響；唔會改 production 安全設定。
 
-## 涵蓋範圍（18 個測試）
+## 涵蓋範圍（25 個測試）
 
 ### `auth.spec.ts`
 - 未登入 redirect、`/setup` 已關閉、無效重設連結
@@ -29,8 +31,17 @@ npm run test:e2e
 - **Task 5**：確認帳目有冇被人改過（帳目防改檢查）
 - 未入帳草稿刪除確認
 
+### `security.spec.ts`（OWASP）
+- 安全 headers（CSP、X-Frame-Options、nosniff、Referrer-Policy、冇 X-Powered-By）
+- CSRF 同源檢查（跨站 Origin 呼叫 API 403）
+- 登入 open redirect 防護
+- ADMIN 邀請 OWNER 權限提升防護（UI + API）
+- MFA confirmEnable 防繞過（自選 secret 被拒）
+- `/api/health` 正常 + 未簽章呼叫整合 API 回 401 統一 error envelope
+
 ### `roles-mobile.spec.ts`
 - 管理員：邀請同事（建立連結、一次性提示、列表、接受邀請頁、無效連結）
+- 新用戶接受邀請（錯帳號被拒、原子接受、自動登入、連結一次性）
 - 老闆：同事帳號凍結／解凍、唔可以凍結自己、操作紀錄中文
 - 會計：角色顯示、管理功能鎖住、直接入管理頁會 redirect
 - 只可睇：角色顯示、可讀帳目、管理功能鎖住

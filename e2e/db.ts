@@ -13,6 +13,9 @@ export const PW_USERS = [
   { email: "pw-viewer@test.local", name: "測試只可睇", role: "VIEWER" },
 ] as const;
 
+// 測試期間經邀請建立嘅帳號（cleanup 時一併清除）
+const PW_EXTRA_EMAILS = ["pw-invitee@test.local", "pw-newbie@test.local"];
+
 const STANDARD_CHART = [
   { code: "1101", name: "現金", type: "ASSET", normal: "DEBIT" },
   { code: "1102", name: "銀行存款", type: "ASSET", normal: "DEBIT" },
@@ -49,6 +52,30 @@ type PrismaLike = {
   $disconnect?: () => Promise<void>;
 };
 
+/** 測試專用：清走 Redis 入面嘅速率限制計數，避免連續跑測試時被上一輪嘅 5/15min 限流影響。
+ *  只清 `rl:*` key，唔會改任何 production 安全設定。Redis 唔存在時忽略。 */
+export async function clearTestRateLimits(): Promise<void> {
+  const url = process.env.REDIS_URL?.trim();
+  if (!url) return;
+  try {
+    const { default: Redis } = await import("ioredis");
+    const redis = new Redis(url, {
+      lazyConnect: true,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
+      connectTimeout: 1500,
+      retryStrategy: () => null,
+    });
+    redis.on("error", () => {});
+    await redis.connect();
+    const keys = await redis.keys("rl:*");
+    if (keys.length > 0) await redis.del(...keys);
+    await redis.quit().catch(() => {});
+  } catch {
+    // Redis 未啟動：測試沿用記憶體 fallback；唔影響主流程
+  }
+}
+
 export async function loadPrisma(): Promise<{ prisma: PrismaLike; bcrypt: any }> {
   try {
     process.loadEnvFile?.(".env");
@@ -62,8 +89,9 @@ export async function loadPrisma(): Promise<{ prisma: PrismaLike; bcrypt: any }>
 
 export async function cleanupPW(prisma: PrismaLike): Promise<void> {
   const company = await prisma.company.findUnique({ where: { code: PW_COMPANY_CODE } });
+  const testEmails = [...PW_USERS.map((u) => u.email), ...PW_EXTRA_EMAILS];
   const users = await prisma.user.findMany({
-    where: { email: { in: PW_USERS.map((u) => u.email) } },
+    where: { email: { in: testEmails } },
     select: { id: true },
   });
 

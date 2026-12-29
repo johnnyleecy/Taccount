@@ -19,6 +19,7 @@ import { IntegrationError } from "@/server/integration/errors";
 import { sha256Hex } from "@/server/integration/crypto";
 import { emitEvent, flushEvents } from "@/server/integration/webhooks";
 import type { IntegrationContext } from "@/server/integration/auth";
+import { validateWebhookUrl } from "@/server/security";
 
 const AMOUNT_RE = /^\d{1,15}(\.\d{1,2})?$/;
 const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -127,13 +128,25 @@ const putCompanySchema = z.object({
 
 export async function putCompany(ctx: IntegrationContext, rawBody: Buffer): Promise<Result> {
   const input = parseWith(putCompanySchema, parseJsonBody(rawBody));
+  let webhookUrl = input.webhookUrl;
+  if (webhookUrl) {
+    try {
+      webhookUrl = await validateWebhookUrl(webhookUrl);
+    } catch (e) {
+      throw new IntegrationError(
+        422,
+        "INVALID_WEBHOOK_URL",
+        e instanceof Error ? e.message : "webhook URL 不允許",
+      );
+    }
+  }
   const updated = await prisma.integrationClient.update({
     where: { id: ctx.client.id },
     data: {
       ...(input.externalCompanyCode !== undefined
         ? { externalCompanyCode: input.externalCompanyCode }
         : {}),
-      ...(input.webhookUrl !== undefined ? { webhookUrl: input.webhookUrl } : {}),
+      ...(input.webhookUrl !== undefined ? { webhookUrl } : {}),
       ...(input.requireApproval !== undefined ? { requireApproval: input.requireApproval } : {}),
       ...(input.name !== undefined ? { name: input.name } : {}),
     },
@@ -923,10 +936,14 @@ function formatDocument(d: IntegrationDocument): Record<string, unknown> {
   };
 }
 
-function optStr(v: FormDataEntryValue | null): string | null {
+function optStr(v: FormDataEntryValue | null, maxLen = 200): string | null {
   if (typeof v !== "string") return null;
   const s = v.trim();
-  return s ? s : null;
+  if (!s) return null;
+  if (s.length > maxLen) {
+    throw new IntegrationError(422, "VALIDATION_ERROR", `欄位長度超過上限（${maxLen}）`);
+  }
+  return s;
 }
 
 export async function uploadDocument(
@@ -955,11 +972,11 @@ export async function uploadDocument(
   if (content.length === 0) {
     throw new IntegrationError(422, "VALIDATION_ERROR", "file 內容為空");
   }
-  const documentType = optStr(form.get("documentType")) ?? "other";
-  const documentNo = optStr(form.get("documentNo"));
-  const sourceId = optStr(form.get("sourceId"));
-  const partyExternalId = optStr(form.get("partyExternalId"));
-  const entrySourceId = optStr(form.get("entrySourceId"));
+  const documentType = optStr(form.get("documentType"), 100) ?? "other";
+  const documentNo = optStr(form.get("documentNo"), 200);
+  const sourceId = optStr(form.get("sourceId"), 200);
+  const partyExternalId = optStr(form.get("partyExternalId"), 200);
+  const entrySourceId = optStr(form.get("entrySourceId"), 200);
   const sha256 = sha256Hex(content);
 
   const existing = await prisma.integrationDocument.findFirst({
@@ -994,8 +1011,8 @@ export async function uploadDocument(
       clientId: ctx.client.id,
       documentType,
       documentNo,
-      fileName: file.name || `upload-${sha256.slice(0, 8)}`,
-      mimeType: file.type || null,
+      fileName: (file.name || `upload-${sha256.slice(0, 8)}`).slice(0, 255),
+      mimeType: file.type ? file.type.slice(0, 100) : null,
       sizeBytes: content.length,
       sha256,
       content,

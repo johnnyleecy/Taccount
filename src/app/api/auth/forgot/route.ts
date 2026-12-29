@@ -9,12 +9,19 @@ import { prisma } from "@/server/db";
 import { createPasswordResetToken } from "@/server/password-reset";
 import { sendPasswordResetEmail, appUrl } from "@/server/mailer";
 import { rateLimit } from "@/server/rate-limit";
+import { exceedsBodyLimit, getClientIp, isSameOriginRequest } from "@/server/security";
 
 const MAX_ATTEMPTS = 5;
 const WINDOW_SEC = 15 * 60;
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for") ?? "127.0.0.1";
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json({ code: "CSRF", message: "來源驗證失敗" }, { status: 403 });
+  }
+  if (exceedsBodyLimit(req, 16 * 1024)) {
+    return NextResponse.json({ code: "PAYLOAD_TOO_LARGE", message: "請求內容過大" }, { status: 413 });
+  }
+  const ip = getClientIp(req);
   // 速率限制（Redis 分散式／記憶體 fallback）：IP 15 分鐘內最多 5 次
   const limit = await rateLimit(`forgot:${ip}`, MAX_ATTEMPTS, WINDOW_SEC);
   if (!limit.ok) {
@@ -22,13 +29,19 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const email = String(body.email ?? "").toLowerCase().trim();
+  const email = String(body.email ?? "").toLowerCase().trim().slice(0, 254);
 
   // 統一成功回應（無論信箱是否存在）
   const base = { ok: true, message: "如果此信箱存在於系統中，重設連結已寄出（1 小時內有效）" };
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return NextResponse.json({ code: "INVALID_EMAIL", message: "Email 格式錯誤" }, { status: 400 });
+  }
+
+  // 每個電郵獨立限流（即使 IP 被偽造都唔可以無限寄信轰炸同一信箱）
+  const emailLimit = await rateLimit(`forgot-email:${email}`, 10, WINDOW_SEC);
+  if (!emailLimit.ok) {
+    return NextResponse.json({ code: "RATE_LIMITED", message: "嘗試次數過多，請稍後再試" }, { status: 429 });
   }
 
   const user = await prisma.user.findUnique({ where: { email } });

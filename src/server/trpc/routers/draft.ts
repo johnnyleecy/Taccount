@@ -7,16 +7,21 @@ import { z } from "zod";
 import { router, procedure } from "@/server/trpc/init";
 import { authed } from "@/server/trpc/procedures";
 
+const MAX_FUTURE_MS = 4102444800000; // 2100-01-01，防離譜 timestamp
+
 const pushInput = z.object({
   clientDraftId: z.string().uuid(),
   payload: z.object({
     v: z.literal(1),
-    iv: z.string(),
-    ciphertext: z.string(),
-    kdf: z.object({ iterations: z.number(), hash: z.literal("SHA-256") }),
+    iv: z.string().min(8).max(64),
+    ciphertext: z.string().min(1).max(1_000_000),
+    kdf: z.object({
+      iterations: z.number().int().min(100_000).max(2_000_000),
+      hash: z.literal("SHA-256"),
+    }),
   }),
-  updatedAt: z.number().int().min(0), // epoch ms
-  deletedAt: z.number().int().min(0).nullable(),
+  updatedAt: z.number().int().min(0).max(MAX_FUTURE_MS), // epoch ms
+  deletedAt: z.number().int().min(0).max(MAX_FUTURE_MS).nullable(),
 });
 
 export const draftRouter = router({

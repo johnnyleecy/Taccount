@@ -5,12 +5,19 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { consumePasswordResetToken } from "@/server/password-reset";
 import { rateLimit } from "@/server/rate-limit";
+import { exceedsBodyLimit, getClientIp, isSameOriginRequest } from "@/server/security";
 
 const MAX_ATTEMPTS = 10;
 const WINDOW_SEC = 15 * 60;
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for") ?? "127.0.0.1";
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json({ code: "CSRF", message: "來源驗證失敗" }, { status: 403 });
+  }
+  if (exceedsBodyLimit(req, 16 * 1024)) {
+    return NextResponse.json({ code: "PAYLOAD_TOO_LARGE", message: "請求內容過大" }, { status: 413 });
+  }
+  const ip = getClientIp(req);
   // 速率限制（Redis 分散式／記憶體 fallback）：IP 15 分鐘內最多 10 次
   const limit = await rateLimit(`reset:${ip}`, MAX_ATTEMPTS, WINDOW_SEC);
   if (!limit.ok) {
@@ -18,11 +25,17 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const token = String(body.token ?? "");
+  const token = String(body.token ?? "").slice(0, 2000);
   const password = String(body.password ?? "");
 
-  if (password.length < 8 || password.length > 100) {
-    return NextResponse.json({ code: "WEAK_PASSWORD", message: "密碼至少 8 位" }, { status: 400 });
+  if (
+    password.length < 8 ||
+    Buffer.byteLength(password, "utf8") > 72
+  ) {
+    return NextResponse.json(
+      { code: "WEAK_PASSWORD", message: "密碼需 8 位以上（最多 72 bytes）" },
+      { status: 400 },
+    );
   }
 
   const result = await consumePasswordResetToken(

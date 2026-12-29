@@ -12,8 +12,21 @@ const WINDOW_MS_FALLBACK = 15 * 60 * 1000;
 
 type RateLimitResult = { ok: boolean; retryAfterSec?: number };
 
-// 記憶體 fallback（無 Redis 模式）
+// 記憶體 fallback（無 Redis 模式）；上限防止攻擊者用大量 key 造成記憶體 DoS
 const memory = new Map<string, { count: number; firstAt: number }>();
+const MAX_MEMORY_KEYS = 10_000;
+
+function pruneMemory(now: number, evictOldest: boolean): void {
+  for (const [k, v] of memory) {
+    if (now - v.firstAt > WINDOW_MS_FALLBACK) memory.delete(k);
+  }
+  if (!evictOldest) return;
+  while (memory.size >= MAX_MEMORY_KEYS) {
+    const first = memory.keys().next().value;
+    if (first === undefined) break;
+    memory.delete(first);
+  }
+}
 
 const INCR_SCRIPT = `
 local c = redis.call('INCR', KEYS[1])
@@ -26,6 +39,10 @@ return {c, ttl}
 
 function memoryLimit(key: string, max: number, windowSec: number): RateLimitResult {
   const now = Date.now();
+  if (!memory.has(key)) {
+    if (memory.size >= MAX_MEMORY_KEYS) pruneMemory(now, true);
+    else if (memory.size > 2000) pruneMemory(now, false);
+  }
   const rec = memory.get(key) ?? { count: 0, firstAt: now };
   if (now - rec.firstAt > (windowSec * 1000 || WINDOW_MS_FALLBACK)) {
     rec.count = 0;

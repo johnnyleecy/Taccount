@@ -11,6 +11,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/server/db";
 import { createCompanyWithChart } from "@/server/company";
 import { rateLimit, rateLimitReset } from "@/server/rate-limit";
+import { exceedsBodyLimit, getClientIp, isSameOriginRequest, timingSafeEqualString } from "@/server/security";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CODE_RE = /^[A-Za-z0-9]{2,10}$/;
@@ -23,7 +24,13 @@ class SetupClosedError extends Error {}
 class InvalidInputError extends Error {}
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for") ?? "127.0.0.1";
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json({ code: "CSRF", message: "來源驗證失敗" }, { status: 403 });
+  }
+  if (exceedsBodyLimit(req, 32 * 1024)) {
+    return NextResponse.json({ code: "PAYLOAD_TOO_LARGE", message: "請求內容過大" }, { status: 413 });
+  }
+  const ip = getClientIp(req);
   const limit = await rateLimit(`setup:${ip}`, MAX_ATTEMPTS, WINDOW_SEC);
   if (!limit.ok) {
     return NextResponse.json({ code: "RATE_LIMITED", message: "嘗試次數過多，請稍後再試" }, { status: 429 });
@@ -31,9 +38,16 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => ({}));
 
+  // 正式環境必須設定 SETUP_TOKEN（唔可以無密碼開放首次安裝）
+  if (process.env.NODE_ENV === "production" && !process.env.SETUP_TOKEN) {
+    return NextResponse.json(
+      { code: "SETUP_TOKEN_REQUIRED", message: "正式環境必須設定 SETUP_TOKEN" },
+      { status: 503 },
+    );
+  }
   // SETUP_TOKEN 防線（若有設定環境變數，必須輸入正確 token）
   if (process.env.SETUP_TOKEN) {
-    if (String(body.setupToken ?? "") !== process.env.SETUP_TOKEN) {
+    if (!timingSafeEqualString(String(body.setupToken ?? ""), process.env.SETUP_TOKEN)) {
       return NextResponse.json({ code: "BAD_TOKEN", message: "安裝金鑰錯誤" }, { status: 403 });
     }
   }
@@ -46,8 +60,11 @@ export async function POST(req: NextRequest) {
 
   try {
     if (!name || name.length > 50) throw new InvalidInputError("請輸入姓名");
+    if (email.length > 254) throw new InvalidInputError("Email 格式錯誤");
     if (!EMAIL_RE.test(email)) throw new InvalidInputError("Email 格式錯誤");
-    if (password.length < 8 || password.length > 100) throw new InvalidInputError("密碼至少 8 位");
+    if (password.length < 8 || Buffer.byteLength(password, "utf8") > 72) {
+      throw new InvalidInputError("密碼需 8 位以上（最多 72 bytes）");
+    }
     if (!companyName || companyName.length > 100) throw new InvalidInputError("請輸入公司名稱");
     if (!CODE_RE.test(companyCode)) throw new InvalidInputError("公司代碼需為 2-10 位英數字");
 

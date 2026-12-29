@@ -14,7 +14,6 @@ const ROLES = [
   { value: "ACCOUNTANT", label: "會計（可以記帳）" },
   { value: "ADMIN", label: "管理員（可以管理同事同邀請）" },
   { value: "VIEWER", label: "只可睇（唔可以改帳）" },
-  { value: "OWNER", label: "老闆・管理員" },
 ];
 
 export function InvitesManager() {

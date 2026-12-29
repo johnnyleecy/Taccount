@@ -62,6 +62,8 @@ export async function createInvitation(input: {
   invitedById: string;
   ip?: string | null;
 }): Promise<{ token: string; expiresAt: Date }> {
+  // 安全：ADMIN 邀請功能唔可以建立 OWNER（防權限提升）
+  if (input.role === "OWNER") throw new Error("不可邀請 OWNER");
   const existing = await prisma.userCompany.findFirst({
     where: { companyId: input.companyId, user: { email: input.email } },
   });
@@ -117,6 +119,9 @@ export async function checkInvitation(token: string): Promise<InviteCheck> {
     include: { company: { select: { name: true } } },
   });
   if (!invitation) return { ok: false, reason: "INVALID" };
+  if (payload.id !== invitation.id || payload.email.toLowerCase() !== invitation.email.toLowerCase()) {
+    return { ok: false, reason: "INVALID" };
+  }
   if (hashToken(token) !== invitation.tokenHash) return { ok: false, reason: "INVALID" };
   if (invitation.expiresAt.getTime() < Date.now()) return { ok: false, reason: "EXPIRED" };
   if (invitation.acceptedAt) return { ok: false, reason: "ACCEPTED" };
@@ -133,37 +138,49 @@ export async function checkInvitation(token: string): Promise<InviteCheck> {
   };
 }
 
-/** 接受邀請：綁定使用者與公司 */
+/** 接受邀請：原子搶佔 acceptedAt + 綁定使用者與公司（防並發重放） */
 export async function acceptInvitation(
   invitationId: string,
   userId: string,
   ip?: string | null,
+  userEmail?: string | null,
 ): Promise<{ companyId: string; role: Role }> {
-  const invitation = await prisma.invitation.findUniqueOrThrow({
-    where: { id: invitationId },
-  });
-  if (invitation.acceptedAt) throw new Error("邀請已被使用");
-  if (invitation.expiresAt.getTime() < Date.now()) throw new Error("邀請已過期");
+  return prisma.$transaction(async (tx) => {
+    const invitation = await tx.invitation.findUniqueOrThrow({
+      where: { id: invitationId },
+    });
+    if (!userEmail || invitation.email.toLowerCase() !== userEmail.toLowerCase()) {
+      throw new Error("邀請電郵不符");
+    }
+    if (invitation.acceptedAt) throw new Error("邀請已被使用");
+    if (invitation.expiresAt.getTime() < Date.now()) throw new Error("邀請已過期");
 
-  await prisma.userCompany.upsert({
-    where: { userId_companyId: { userId, companyId: invitation.companyId } },
-    update: {},
-    create: { userId, companyId: invitation.companyId, role: invitation.role },
+    // 樂觀鎖：只有未接受嘅邀請可以轉 acceptedAt，防並發雙重接受
+    const claimed = await tx.invitation.updateMany({
+      where: { id: invitationId, acceptedAt: null },
+      data: { acceptedAt: new Date() },
+    });
+    if (claimed.count !== 1) throw new Error("邀請已被使用");
+
+    const existing = await tx.userCompany.findUnique({
+      where: { userId_companyId: { userId, companyId: invitation.companyId } },
+    });
+    if (!existing) {
+      await tx.userCompany.create({
+        data: { userId, companyId: invitation.companyId, role: invitation.role },
+      });
+    }
+    await tx.auditLog.create({
+      data: {
+        companyId: invitation.companyId,
+        userId,
+        action: "INVITE_ACCEPT",
+        entity: "Invitation",
+        entityId: invitationId,
+        details: { email: invitation.email, role: invitation.role },
+        ip,
+      },
+    });
+    return { companyId: invitation.companyId, role: invitation.role };
   });
-  await prisma.invitation.update({
-    where: { id: invitationId },
-    data: { acceptedAt: new Date() },
-  });
-  await prisma.auditLog.create({
-    data: {
-      companyId: invitation.companyId,
-      userId,
-      action: "INVITE_ACCEPT",
-      entity: "Invitation",
-      entityId: invitationId,
-      details: { email: invitation.email, role: invitation.role },
-      ip,
-    },
-  });
-  return { companyId: invitation.companyId, role: invitation.role };
 }

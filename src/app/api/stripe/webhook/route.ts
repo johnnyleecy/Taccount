@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/server/db";
 import { getStripe, getStripeWebhookSecret } from "@/server/stripe";
+import { getClientIp } from "@/server/security";
 
 /** Stripe 訂閱狀態 → 系統狀態（無試用期；三種可付費狀態歸 PAST_DUE） */
 function mapStripeStatus(status: string): "ACTIVE" | "PAST_DUE" | "CANCELED" {
@@ -91,15 +92,16 @@ export async function POST(req: NextRequest) {
           entity: "Company",
           entityId: company.id,
           details: { event: type, status: nextStatus ?? company.subscriptionStatus },
-          ip: req.headers.get("x-forwarded-for") ?? null,
+          ip: getClientIp(req),
         },
       }),
     ]);
 
     return NextResponse.json({ received: true });
   } catch (e) {
+    console.error("[stripe/webhook] failed:", e);
     return NextResponse.json(
-      { code: "INTERNAL", message: e instanceof Error ? e.message : "處理 webhook 失敗" },
+      { code: "INTERNAL", message: "處理 webhook 失敗" },
       { status: 500 },
     );
   }

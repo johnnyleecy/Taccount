@@ -18,7 +18,7 @@ export function MfaManager() {
   const disableM = trpc.mfa.disable.useMutation();
 
   const [password, setPassword] = useState("");
-  const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null);
+  const [setup, setSetup] = useState<{ secret: string; uri: string; enrollmentToken: string } | null>(null);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -41,7 +41,7 @@ export function MfaManager() {
     if (!setup) return;
     setError(null);
     try {
-      await confirmM.mutateAsync({ secret: setup.secret, totp: code });
+      await confirmM.mutateAsync({ enrollmentToken: setup.enrollmentToken, totp: code });
       setSetup(null);
       setCode("");
       setMsg("✅ 登入雙重認證已開啟，下次登入要輸入驗證器顯示嘅 6 位數字");

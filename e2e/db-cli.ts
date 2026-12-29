@@ -1,13 +1,15 @@
-import { cleanupPW, loadPrisma, setupPW } from "./db";
+import { cleanupPW, clearTestRateLimits, loadPrisma, setupPW } from "./db";
 
 async function main() {
   const cmd = process.argv[2];
   const { prisma, bcrypt } = await loadPrisma();
   try {
     if (cmd === "setup") {
+      await clearTestRateLimits();
       await setupPW(prisma, bcrypt);
     } else if (cmd === "cleanup") {
       await cleanupPW(prisma);
+      await clearTestRateLimits();
     } else {
       throw new Error(`Unknown command: ${cmd}`);
     }

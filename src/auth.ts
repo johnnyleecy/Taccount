@@ -11,6 +11,7 @@ import { verifyTotp } from "@/server/totp";
 import { decryptMfaSecret } from "@/server/mfa-enc";
 import { authConfig } from "@/auth.config";
 import { rateLimit, rateLimitReset } from "@/server/rate-limit";
+import { getClientIpFromHeaders } from "@/server/security";
 
 export class MfaRequiredError extends CredentialsSignin {
   code = "MFA_REQUIRED";
@@ -40,15 +41,24 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         password: { label: "密碼", type: "password" },
         totp: { label: "MFA 驗證碼" },
       },
-      authorize: async (creds) => {
-        const email = String(creds?.email ?? "").toLowerCase().trim();
+      authorize: async (creds, request) => {
+        const email = String(creds?.email ?? "").toLowerCase().trim().slice(0, 254);
         const password = String(creds?.password ?? "");
-        const totpCode = String(creds?.totp ?? "").trim();
+        const totpCode = String(creds?.totp ?? "").trim().slice(0, 12);
         if (!email || !password) throw new InvalidCredentialsError();
+        // bcrypt 只處理前 72 bytes；拒絕過長密碼避免截斷碰撞
+        if (Buffer.byteLength(password, "utf8") > 72) throw new InvalidCredentialsError();
 
-        // 速率限制（Redis 分散式／記憶體 fallback）：15 分鐘內同信箱最多 5 次失敗
-        const limit = await rateLimit(`login:${email}`, MAX_ATTEMPTS, WINDOW_SEC);
-        if (!limit.ok) throw new InvalidCredentialsError();
+        // 速率限制（Redis 分散式／記憶體 fallback）：
+        //  - 同信箱 15 分鐘最多 5 次失敗
+        //  - 同 IP 15 分鐘最多 30 次失敗（防 credential stuffing）
+        const emailKey = `login:${email}`;
+        const ipKey = `login-ip:${getClientIpFromHeaders(request.headers)}`;
+        const [emailLimit, ipLimit] = await Promise.all([
+          rateLimit(emailKey, MAX_ATTEMPTS, WINDOW_SEC),
+          rateLimit(ipKey, 30, WINDOW_SEC),
+        ]);
+        if (!emailLimit.ok || !ipLimit.ok) throw new InvalidCredentialsError();
 
         const user = await prisma.user.findUnique({
           where: { email },
@@ -73,17 +83,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!ok) {
           throw new InvalidCredentialsError();
         }
-        await rateLimitReset(`login:${email}`);
 
         // 帳號凍結（admin 手動凍結）：密碼正確才揭露，避免帳號狀態洩漏
         if (user.isFrozen) throw new AccountFrozenError();
 
-        // MFA 第二因素
+        // MFA 第二因素（注意：成功前唔可以 reset rate limit，否則 TOTP 可被無限暴力嘗試）
         if (user.mfaEnabled) {
           if (!totpCode) throw new MfaRequiredError();
           if (!user.mfaSecretEnc) throw new InvalidTotpError();
-          const secret = decryptMfaSecret(JSON.parse(user.mfaSecretEnc));
-          if (!verifyTotp(secret, totpCode)) throw new InvalidTotpError();
+          try {
+            const secret = decryptMfaSecret(JSON.parse(user.mfaSecretEnc));
+            if (!verifyTotp(secret, totpCode)) throw new InvalidTotpError();
+          } catch (e) {
+            if (e instanceof InvalidTotpError) throw e;
+            throw new InvalidTotpError();
+          }
         }
 
         const firstCompany = user.companies[0];
@@ -96,6 +110,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         ) {
           throw new SubscriptionInactiveError();
         }
+
+        // 全部驗證通過先 reset 計數
+        await Promise.all([rateLimitReset(emailKey), rateLimitReset(ipKey)]);
         return {
           id: user.id,
           email: user.email,

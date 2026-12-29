@@ -12,7 +12,16 @@ export type SendResult = { sent: boolean; devLink?: string };
  * APP_URL 僅供需要強制覆寫的情境使用。
  */
 export function appUrl(origin: string): string {
-  return process.env.APP_URL ?? origin;
+  // 優先使用已設定嘅站台網址，避免 Host header poisoning（密碼重設／Stripe redirect）
+  const configured =
+    process.env.APP_URL?.trim() ||
+    process.env.AUTH_URL?.trim() ||
+    process.env.NEXTAUTH_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, "");
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("缺少 APP_URL / AUTH_URL 環境變數");
+  }
+  return origin;
 }
 
 export async function sendPasswordResetEmail(
@@ -21,6 +30,10 @@ export async function sendPasswordResetEmail(
 ): Promise<SendResult> {
   const host = process.env.SMTP_HOST;
   if (!host) {
+    // 安全：正式環境唔可以回傳 devLink（等於任何人可以用電郵接管帳號）
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("正式環境未設定 SMTP_HOST，無法寄出重設密碼電郵");
+    }
     console.log(`\n[mailer-dev] 密碼重設連結（${to}）:\n  ${link}\n`);
     return { sent: false, devLink: link };
   }

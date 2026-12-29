@@ -2,12 +2,17 @@ import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/server/db";
 import { getStripe, getStripePriceId } from "@/server/stripe";
+import { isSameOriginRequest } from "@/server/security";
+import { appUrl } from "@/server/mailer";
 
 /**
  * 建立 Stripe Checkout Session（訂閱付款）。
  * 僅公司的 OWNER 可付款；無金鑰時回 503 STRIPE_NOT_CONFIGURED。
  */
 export async function POST(req: NextRequest) {
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json({ code: "CSRF", message: "來源驗證失敗" }, { status: 403 });
+  }
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ code: "UNAUTHORIZED", message: "請先登入" }, { status: 401 });
@@ -19,8 +24,9 @@ export async function POST(req: NextRequest) {
 
   const membership = await prisma.userCompany.findUnique({
     where: { userId_companyId: { userId: session.user.id, companyId } },
+    include: { user: { select: { isFrozen: true } } },
   });
-  if (!membership || membership.role !== "OWNER") {
+  if (!membership || membership.role !== "OWNER" || membership.user.isFrozen) {
     return NextResponse.json({ code: "FORBIDDEN", message: "僅公司負責人（OWNER）可付款" }, { status: 403 });
   }
 
@@ -52,7 +58,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const base = req.nextUrl.origin;
+    const base = appUrl(req.nextUrl.origin);
     const checkout = await stripe.checkout.sessions.create({
       mode: "subscription",
       customer: company.stripeCustomerId!,
@@ -65,8 +71,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ok: true, url: checkout.url });
   } catch (e) {
+    console.error("[stripe/checkout] failed:", e);
     return NextResponse.json(
-      { code: "INTERNAL", message: e instanceof Error ? e.message : "建立付款連結失敗" },
+      { code: "INTERNAL", message: "建立付款連結失敗，請稍後再試" },
       { status: 500 },
     );
   }

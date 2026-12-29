@@ -2,12 +2,17 @@ import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/server/db";
 import { getStripe } from "@/server/stripe";
+import { isSameOriginRequest } from "@/server/security";
+import { appUrl } from "@/server/mailer";
 
 /**
  * 建立 Stripe Customer Portal Session（管理/取消訂閱）。
  * 僅公司的 OWNER；無金鑰或尚無 Stripe Customer 時回 503。
  */
 export async function POST(req: NextRequest) {
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json({ code: "CSRF", message: "來源驗證失敗" }, { status: 403 });
+  }
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ code: "UNAUTHORIZED", message: "請先登入" }, { status: 401 });
@@ -19,8 +24,9 @@ export async function POST(req: NextRequest) {
 
   const membership = await prisma.userCompany.findUnique({
     where: { userId_companyId: { userId: session.user.id, companyId } },
+    include: { user: { select: { isFrozen: true } } },
   });
-  if (!membership || membership.role !== "OWNER") {
+  if (!membership || membership.role !== "OWNER" || membership.user.isFrozen) {
     return NextResponse.json({ code: "FORBIDDEN", message: "僅公司負責人（OWNER）可管理訂閱" }, { status: 403 });
   }
 
@@ -34,15 +40,16 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const base = req.nextUrl.origin;
+    const base = appUrl(req.nextUrl.origin);
     const portal = await stripe.billingPortal.sessions.create({
       customer: company.stripeCustomerId,
       return_url: `${base}/dashboard/settings/billing`,
     });
     return NextResponse.json({ ok: true, url: portal.url });
   } catch (e) {
+    console.error("[stripe/portal] failed:", e);
     return NextResponse.json(
-      { code: "INTERNAL", message: e instanceof Error ? e.message : "建立管理連結失敗" },
+      { code: "INTERNAL", message: "建立管理連結失敗，請稍後再試" },
       { status: 500 },
     );
   }

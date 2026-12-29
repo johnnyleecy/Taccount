@@ -10,7 +10,9 @@ export type MfaSecretBlob = { iv: string; tag: string; ciphertext: string };
 function key(): Buffer {
   const k = process.env.MFA_ENC_KEY;
   if (!k) throw new Error("缺少 MFA_ENC_KEY 環境變數");
-  return Buffer.from(k, "base64");
+  const buf = Buffer.from(k, "base64");
+  if (buf.length !== 32) throw new Error("MFA_ENC_KEY 必須為 32 bytes（base64）");
+  return buf;
 }
 
 export function encryptMfaSecret(secret: string): MfaSecretBlob {

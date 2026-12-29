@@ -10,6 +10,7 @@ import type { IntegrationClient, IntegrationEvent } from "@/generated/prisma/cli
 import { prisma } from "@/server/db";
 import { decryptSecret, signWebhook } from "@/server/integration/crypto";
 import type { IntegrationContext } from "@/server/integration/auth";
+import { validateWebhookUrl } from "@/server/security";
 
 const DELIVERY_TIMEOUT_MS = 8_000;
 
@@ -66,7 +67,9 @@ async function deliverRow(
   const timestamp = String(Math.floor(Date.now() / 1000));
   const signature = signWebhook(decryptSecret(client.secretEnc), timestamp, body);
   try {
-    const res = await fetch(client.webhookUrl, {
+    // SSRF 防護：只准 http/https、阻擋內網／metadata（DNS 重新解析檢查）
+    const safeUrl = await validateWebhookUrl(client.webhookUrl);
+    const res = await fetch(safeUrl, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -74,6 +77,9 @@ async function deliverRow(
         "x-taccount-signature": signature,
       },
       body,
+      // 唔跟隨 redirect，避免 302 跳去內網
+      redirect: "manual",
+      cache: "no-store",
       signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
     });
     if (res.ok) {
@@ -85,11 +91,11 @@ async function deliverRow(
       });
       return "delivered";
     }
-    const text = await res.text().catch(() => "");
+    await res.body?.cancel().catch(() => {});
     await updateEvent(row.id, {
       status: "FAILED",
       attempts,
-      lastError: `HTTP ${res.status}${text ? `: ${text.slice(0, 200)}` : ""}`,
+      lastError: `HTTP ${res.status}`,
     });
     return "failed";
   } catch (e) {

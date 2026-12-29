@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { prisma } from "@/server/db";
 import { headers } from "next/headers";
+import { getClientIpFromHeaders } from "@/server/security";
 
 export async function createContext() {
   const session = await auth();
@@ -8,7 +9,7 @@ export async function createContext() {
   return {
     session,
     prisma,
-    ip: h.get("x-forwarded-for") ?? "127.0.0.1",
+    ip: getClientIpFromHeaders(h),
   };
 }
 

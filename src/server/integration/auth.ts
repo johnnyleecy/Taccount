@@ -10,6 +10,7 @@ import type { NextRequest } from "next/server";
 import type { Company, IntegrationClient } from "@/generated/prisma/client";
 import { prisma } from "@/server/db";
 import { IntegrationError } from "@/server/integration/errors";
+import { getClientIpFromHeaders } from "@/server/security";
 import {
   decryptSecret,
   secretMatches,
@@ -96,7 +97,7 @@ export async function authenticateIntegrationRequest(
     client: clientRow,
     company,
     secret: storedSecret,
-    actor: req.headers.get("x-external-actor"),
-    ip: req.headers.get("x-forwarded-for") ?? null,
+    actor: req.headers.get("x-external-actor")?.slice(0, 200) ?? null,
+    ip: getClientIpFromHeaders(req.headers),
   };
 }

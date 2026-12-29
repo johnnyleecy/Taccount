@@ -203,6 +203,56 @@ test.describe("角色權限、管理功能、付款、雙重認證、公司切�
     await context.close();
   });
 
+
+  test("受邀新用戶接受邀請：已登入其他帳號會被拒；新 context 可完成接受並自動登入", async ({
+    page,
+    browser,
+  }) => {
+    await login(page, "pw-admin@test.local", PW_PASSWORD);
+    await sidebarLink(page, "邀請同事");
+    await page.locator('main:visible input[type="email"]').fill("pw-newbie@test.local");
+    await page.locator("main:visible form select").selectOption({ label: "會計（可以記帳）" });
+    await page.locator("main:visible").getByRole("button", { name: "建立邀請連結（7 日內有效）" }).click();
+    await expect(vtext(page, /✅ 已建立邀請連結/)).toBeVisible();
+    const linkText = (
+      await vtext(page, /http:\/\/localhost:3001\/invite\//).innerText()
+    ).trim();
+    const invitePath = new URL(linkText).pathname;
+
+    // 已登入但係另一個帳號：唔可以代收邀請
+    await page.goto(invitePath);
+    await expect(page.getByText("pw-newbie@test.local")).toBeVisible();
+    await page.locator("main input").first().fill("代收測試");
+    await page.locator('main input[type="password"]').fill(PW_PASSWORD);
+    await page.getByRole("button", { name: "建立帳號並加入" }).click();
+    await expect(page.getByText("請先登出，再用受邀嘅電郵登入")).toBeVisible();
+
+    // 新 context（未登入）用邀請連結建立帳號並自動登入
+    const ctx2 = await browser.newContext({
+      baseURL: "http://localhost:3001",
+      viewport: { width: 1440, height: 1000 },
+    });
+    const page2 = await ctx2.newPage();
+    await page2.goto(invitePath);
+    await page2.locator("main input").first().fill("新同事");
+    await page2.locator('main input[type="password"]').fill(PW_PASSWORD);
+    await page2.getByRole("button", { name: "建立帳號並加入" }).click();
+    await page2.waitForURL("**/dashboard", { timeout: 30_000 });
+    await expect(
+      page2.getByRole("heading", { level: 1, name: "claudecode_account Dashboard" }),
+    ).toBeVisible();
+    await expect(page2.locator("aside select option")).toHaveText([
+      "Playwright 測試公司（會計）",
+    ]);
+    // 邀請連結一次性：再用會失敗
+    await ctx2.close();
+    const ctx3 = await browser.newContext({ baseURL: "http://localhost:3001" });
+    const page3 = await ctx3.newPage();
+    await page3.goto(invitePath);
+    await expect(page3.getByText("此邀請已被使用")).toBeVisible();
+    await ctx3.close();
+  });
+
   test("現有 LAC demo：唯讀檢查（登入、公司名、白話導覽）", async ({ page }) => {
     await login(page, "luxebagbag@gmail.com", "Ok85408540");
     await expect(page.locator("aside select option")).toContainText("政行助手（老闆・管理員）");

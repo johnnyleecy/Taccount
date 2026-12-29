@@ -9,7 +9,8 @@ import { adminOnly } from "@/server/trpc/procedures";
 import { createInvitation } from "@/server/invite";
 import { Role } from "@/generated/prisma/enums";
 
-const roleEnum = z.enum([Role.OWNER, Role.ADMIN, Role.ACCOUNTANT, Role.VIEWER]);
+// 安全：ADMIN 唔可以邀請 OWNER（防止權限提升）；OWNER 由系統安裝／OWNER 控管
+const roleEnum = z.enum([Role.ADMIN, Role.ACCOUNTANT, Role.VIEWER]);
 
 export const inviteRouter = router({
   create: adminOnly

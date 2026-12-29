@@ -65,8 +65,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
           code: c.company.code,
           role: c.role,
         }))}
-        activeCompanyId={session.activeCompanyId}
-        activeRole={session.activeRole}
+        activeCompanyId={activeMembership?.companyId ?? null}
+        activeRole={activeMembership?.role ?? null}
         billingBlocked={billingBlocked}
         signOutAction={signOutAction}
       >

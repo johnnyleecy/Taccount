@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { encode } from "next-auth/jwt";
 import { prisma } from "@/server/db";
+import { exceedsBodyLimit, isSameOriginRequest } from "@/server/security";
 
 /**
  * 與 Auth.js 相同的安全 Cookie 判斷：
@@ -26,8 +27,17 @@ function isSecureSessionCookie(req: NextRequest): boolean {
 }
 
 export async function POST(req: NextRequest) {
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json({ code: "CSRF", message: "來源驗證失敗" }, { status: 403 });
+  }
+  if (exceedsBodyLimit(req, 8 * 1024)) {
+    return NextResponse.json({ code: "PAYLOAD_TOO_LARGE", message: "請求內容過大" }, { status: 413 });
+  }
   const body = await req.json().catch(() => ({}));
-  const companyId = String(body.companyId ?? "");
+  const companyId = String(body.companyId ?? "").trim().slice(0, 100);
+  if (!companyId) {
+    return NextResponse.json({ code: "BAD_REQUEST", message: "缺少公司編號" }, { status: 400 });
+  }
 
   // Cookie 名稱必須與 Auth.js 完全一致（HTTPS 下為 __Secure-authjs.session-token）
   const secureCookie = isSecureSessionCookie(req);
@@ -77,8 +87,8 @@ export async function POST(req: NextRequest) {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    // __Secure- 前綴要求 Secure flag；NODE_ENV=production 時兩者同步啟用
-    secure: process.env.NODE_ENV === "production",
+    // 與 auth.config 使用同一個 secureCookie 判斷，避免 cookie 名稱／flag 唔一致
+    secure: secureCookie,
   });
   return res;
 }

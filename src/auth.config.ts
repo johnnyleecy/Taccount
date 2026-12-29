@@ -4,10 +4,36 @@
  */
 import type { NextAuthConfig } from "next-auth";
 
+function usesSecureCookies(): boolean {
+  const url = process.env.AUTH_URL ?? process.env.NEXTAUTH_URL;
+  if (url) {
+    try {
+      return new URL(url).protocol === "https:";
+    } catch {
+      // fall through
+    }
+  }
+  return process.env.NODE_ENV === "production";
+}
+
+const secureSessionCookie = usesSecureCookies();
+
 export const authConfig = {
   trustHost: true,
   session: { strategy: "jwt" },
   pages: { signIn: "/login" },
+  // 明確設定 cookie 安全屬性（HttpOnly / SameSite=Lax / HTTPS 時 Secure + __Secure- 前綴）
+  cookies: {
+    sessionToken: {
+      name: `${secureSessionCookie ? "__Secure-" : ""}authjs.session-token`,
+      options: {
+        httpOnly: true,
+        sameSite: "lax" as const,
+        path: "/",
+        secure: secureSessionCookie,
+      },
+    },
+  },
   providers: [], // 由 auth.ts 補上 Credentials（Prisma 依賴）
   callbacks: {
     jwt({ token, user }) {

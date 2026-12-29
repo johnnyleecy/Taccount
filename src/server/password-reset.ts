@@ -75,7 +75,9 @@ export async function checkPasswordResetToken(token: string): Promise<ResetCheck
     where: { id: payload.id },
     include: { user: { select: { email: true } } },
   });
-  if (!row || row.tokenHash !== hashToken(token)) return { ok: false, reason: "INVALID" };
+  if (!row || row.tokenHash !== hashToken(token) || row.userId !== payload.uid) {
+    return { ok: false, reason: "INVALID" };
+  }
   if (row.usedAt) return { ok: false, reason: "USED" };
   if (row.expiresAt.getTime() < Date.now()) return { ok: false, reason: "EXPIRED" };
   return { ok: true, email: row.user.email };
@@ -95,7 +97,7 @@ export async function consumePasswordResetToken(
 
   const result = await prisma.$transaction(async (tx) => {
     const row = await tx.passwordResetToken.findUnique({ where: { id: payload.id } });
-    if (!row || row.tokenHash !== hashToken(token)) return null;
+    if (!row || row.tokenHash !== hashToken(token) || row.userId !== payload.uid) return null;
     if (row.usedAt) return null;
     if (row.expiresAt.getTime() < Date.now()) return null;
 
@@ -104,6 +106,12 @@ export async function consumePasswordResetToken(
       data: { usedAt: new Date() },
     });
     if (consumed.count !== 1) return null; // 並發重放防護
+
+    // 同一使用者其他未用重設 token 一併失效
+    await tx.passwordResetToken.updateMany({
+      where: { userId: payload.uid, usedAt: null },
+      data: { usedAt: new Date() },
+    });
 
     await tx.user.update({
       where: { id: payload.uid },
