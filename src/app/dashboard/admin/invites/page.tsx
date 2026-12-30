@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { InvitesManager } from "@/components/invites-manager";
 import { getActiveMembership } from "@/server/authz";
 
-export const metadata = { title: "邀請同事 — TAccounts" };
+export const metadata = { title: "邀請同事 — 公家 T Account" };
 export const instant = false;
 
 export default async function InvitesPage() {

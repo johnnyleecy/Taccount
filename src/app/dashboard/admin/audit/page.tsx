@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { AuditList } from "@/components/audit-list";
 import { getActiveMembership } from "@/server/authz";
 
-export const metadata = { title: "操作紀錄 — TAccounts" };
+export const metadata = { title: "操作紀錄 — 公家 T Account" };
 export const instant = false;
 
 export default async function AuditPage() {

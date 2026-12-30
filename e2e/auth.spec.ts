@@ -59,7 +59,7 @@ test.describe("登入、未登入保護、忘記／重設密碼流程", () => {
     await page.getByRole("button", { name: "登入", exact: true }).click();
     await page.waitForURL("**/dashboard");
     await expect(
-      page.getByRole("heading", { level: 1, name: "claudecode_account Dashboard" }),
+      page.getByRole("heading", { level: 1, name: "公家 T Account" }),
     ).toBeVisible();
 
     // 再用一次登入 helper 驗證密碼冇被改壞

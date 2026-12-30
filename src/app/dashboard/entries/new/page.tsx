@@ -1,6 +1,6 @@
 import { EntryForm } from "@/components/entry-form";
 
-export const metadata = { title: "記一筆帳（新增分錄） — TAccounts" };
+export const metadata = { title: "記一筆帳（新增分錄） — 公家 T Account" };
 export const instant = false; // searchParams 讀取 draft id，需動態渲染
 
 export default async function NewEntryPage({

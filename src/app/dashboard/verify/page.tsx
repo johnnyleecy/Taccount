@@ -1,6 +1,6 @@
 import { ChainVerify } from "@/components/chain-verify";
 
-export const metadata = { title: "帳目防改檢查 — TAccounts" };
+export const metadata = { title: "帳目防改檢查 — 公家 T Account" };
 
 export default function VerifyPage() {
   return (

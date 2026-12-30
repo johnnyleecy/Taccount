@@ -1,6 +1,6 @@
 import { BillingManager } from "@/components/billing-manager";
 
-export const metadata = { title: "付款與訂閱 — TAccounts" };
+export const metadata = { title: "付款與訂閱 — 公家 T Account" };
 
 export default function BillingPage() {
   return (

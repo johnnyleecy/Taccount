@@ -1,6 +1,6 @@
 import { MfaManager } from "@/components/mfa-manager";
 
-export const metadata = { title: "登入雙重認證 — TAccounts" };
+export const metadata = { title: "登入雙重認證 — 公家 T Account" };
 
 export default function MfaSettingsPage() {
   return (

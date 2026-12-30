@@ -64,6 +64,6 @@ export function verifyTotp(secret: string, code: string, window = 1): boolean {
 }
 
 /** otpauth:// URI（供 Authenticator 應用掃描/手動輸入） */
-export function totpUri(secret: string, email: string, issuer = "TAccounts"): string {
+export function totpUri(secret: string, email: string, issuer = "公家 T Account"): string {
   return `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(email)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
 }

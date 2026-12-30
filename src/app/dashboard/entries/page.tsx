@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import { EntriesList } from "@/components/entries-list";
 import { getActiveMembership } from "@/server/authz";
 
-export const metadata = { title: "帳目紀錄 — TAccounts" };
+export const metadata = { title: "帳目紀錄 — 公家 T Account" };
 export const instant = false;
 
 export default async function EntriesPage() {

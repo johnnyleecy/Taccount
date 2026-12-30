@@ -1,6 +1,6 @@
 import { CompanySelector } from "@/components/company-selector";
 
-export const metadata = { title: "選擇公司 — TAccounts" };
+export const metadata = { title: "選擇公司 — 公家 T Account" };
 export const instant = false;
 
 export default function SelectCompanyPage() {

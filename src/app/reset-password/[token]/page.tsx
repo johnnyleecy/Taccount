@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { checkPasswordResetToken } from "@/server/password-reset";
 import { ResetPasswordForm } from "@/components/reset-password-form";
 
-export const metadata = { title: "重設密碼 — TAccounts" };
+export const metadata = { title: "重設密碼 — 公家 T Account" };
 export const instant = false;
 
 const REASON_TEXT: Record<string, string> = {

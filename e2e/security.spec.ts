@@ -50,7 +50,7 @@ test.describe("OWASP / 安全防護", () => {
     await page.waitForURL("**/dashboard");
     expect(new URL(page.url()).origin).toBe("http://localhost:3001");
     await expect(
-      page.getByRole("heading", { level: 1, name: "claudecode_account Dashboard" }),
+      page.getByRole("heading", { level: 1, name: "公家 T Account" }),
     ).toBeVisible();
   });
 

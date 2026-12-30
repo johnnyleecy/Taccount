@@ -104,7 +104,7 @@ test.describe("角色權限、管理功能、付款、雙重認證、公司切�
       await page.goto(path);
       await page.waitForURL("**/dashboard");
       await expect(
-        page.getByRole("heading", { level: 1, name: "claudecode_account Dashboard" }),
+        page.getByRole("heading", { level: 1, name: "公家 T Account" }),
       ).toBeVisible();
     }
   });
@@ -156,7 +156,7 @@ test.describe("角色權限、管理功能、付款、雙重認證、公司切�
     await page.waitForURL("**/dashboard");
     await settleMain(page);
     await expect(
-      page.getByRole("heading", { level: 1, name: "claudecode_account Dashboard" }),
+      page.getByRole("heading", { level: 1, name: "公家 T Account" }),
     ).toBeVisible();
 
     await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
@@ -175,7 +175,7 @@ test.describe("角色權限、管理功能、付款、雙重認證、公司切�
     const page = await context.newPage();
     await login(page, "pw-owner@test.local", PW_PASSWORD);
 
-    await expect(page.getByRole("heading", { level: 1, name: "claudecode_account Dashboard" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "公家 T Account" })).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
@@ -239,7 +239,7 @@ test.describe("角色權限、管理功能、付款、雙重認證、公司切�
     await page2.getByRole("button", { name: "建立帳號並加入" }).click();
     await page2.waitForURL("**/dashboard", { timeout: 30_000 });
     await expect(
-      page2.getByRole("heading", { level: 1, name: "claudecode_account Dashboard" }),
+      page2.getByRole("heading", { level: 1, name: "公家 T Account" }),
     ).toBeVisible();
     await expect(page2.locator("aside select option")).toHaveText([
       "Playwright 測試公司（會計）",

@@ -1,6 +1,6 @@
 import { ForgotPasswordForm } from "@/components/forgot-password-form";
 
-export const metadata = { title: "忘記密碼 — TAccounts" };
+export const metadata = { title: "忘記密碼 — 公家 T Account" };
 
 export default function ForgotPasswordPage() {
   return (

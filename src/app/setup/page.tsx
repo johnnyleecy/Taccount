@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { prisma } from "@/server/db";
 import { SetupForm } from "@/components/setup-form";
 
-export const metadata = { title: "首次安裝 — TAccounts" };
+export const metadata = { title: "首次安裝 — 公家 T Account" };
 export const instant = false;
 
 export default async function SetupPage() {
@@ -16,7 +16,7 @@ export default async function SetupPage() {
     <main className="min-h-screen flex items-center justify-center bg-slate-100 px-4 py-8">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
         <div className="mb-6 text-center">
-          <h1 className="text-2xl font-bold text-slate-900">TAccounts 首次安裝</h1>
+          <h1 className="text-2xl font-bold text-slate-900">公家 T Account 首次安裝</h1>
           <p className="text-sm text-slate-500 mt-1">一次性設定 · 完成後永久關閉</p>
         </div>
         <SetupForm requiresToken={!!process.env.SETUP_TOKEN} />

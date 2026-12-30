@@ -48,9 +48,9 @@ export async function sendPasswordResetEmail(
   });
 
   await transporter.sendMail({
-    from: process.env.MAIL_FROM ?? `"TAccounts" <no-reply@${host}>`,
+    from: process.env.MAIL_FROM ?? `"公家 T Account" <no-reply@${host}>`,
     to,
-    subject: "TAccounts 密碼重設",
+    subject: "公家 T Account 密碼重設",
     text: [
       "我們收到你的密碼重設請求。",
       "",
@@ -59,7 +59,7 @@ export async function sendPasswordResetEmail(
       "",
       "如果你沒有提出此請求，請忽略這封信，你的密碼不會變更。",
       "",
-      "— TAccounts",
+      "— 公家 T Account",
     ].join("\n"),
   });
   return { sent: true };

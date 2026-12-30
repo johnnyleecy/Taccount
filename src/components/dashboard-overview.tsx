@@ -60,7 +60,7 @@ export function DashboardOverview({ isAdmin = false }: { isAdmin?: boolean }) {
       {/* Page header：每頁唯一 Primary = 記一筆帳 */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">claudecode_account Dashboard</h1>
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">公家 T Account</h1>
           <p className="mt-1 text-sm text-slate-500">公司概覽 · 期間 {period}</p>
         </div>
         <ButtonLink

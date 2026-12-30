@@ -1,6 +1,6 @@
 import { DraftsManager } from "@/components/drafts-manager";
 
-export const metadata = { title: "未入帳草稿 — TAccounts" };
+export const metadata = { title: "未入帳草稿 — 公家 T Account" };
 
 export default function DraftsPage() {
   return (

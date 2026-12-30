@@ -1,6 +1,6 @@
 import { TrialBalance } from "@/components/trial-balance";
 
-export const metadata = { title: "帳目總數對唔對（試算表） — TAccounts" };
+export const metadata = { title: "帳目總數對唔對（試算表） — 公家 T Account" };
 
 export default function LedgerPage() {
   return (

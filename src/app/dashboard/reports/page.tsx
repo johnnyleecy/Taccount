@@ -1,6 +1,6 @@
 import { Reports } from "@/components/reports";
 
-export const metadata = { title: "報告 — TAccounts" };
+export const metadata = { title: "報告 — 公家 T Account" };
 
 export default function ReportsPage() {
   return (

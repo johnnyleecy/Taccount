@@ -133,8 +133,8 @@ export function Shell({
           T
         </span>
         <div className="min-w-0">
-          <div className="font-semibold leading-tight text-slate-900">TAccount_J</div>
-          <div className="truncate text-[11px] text-slate-500">claudecode_account Dashboard</div>
+          <div className="font-semibold leading-tight text-slate-900">公家 T Account</div>
+          <div className="truncate text-[11px] text-slate-500">企業會計系統</div>
         </div>
       </div>
 
@@ -267,7 +267,7 @@ export function Shell({
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-xs font-bold text-white">
             T
           </span>
-          <span className="truncate font-semibold text-slate-900">TAccount_J</span>
+          <span className="truncate font-semibold text-slate-900">公家 T Account</span>
         </div>
         <span className="w-10" aria-hidden="true" />
       </header>

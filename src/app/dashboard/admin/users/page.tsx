@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { UsersManager } from "@/components/users-manager";
 import { getActiveMembership } from "@/server/authz";
 
-export const metadata = { title: "同事帳號 — TAccounts" };
+export const metadata = { title: "同事帳號 — 公家 T Account" };
 export const instant = false;
 
 export default async function UsersPage() {

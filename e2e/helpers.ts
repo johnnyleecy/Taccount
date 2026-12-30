@@ -18,7 +18,7 @@ export async function login(page: Page, email: string, password: string) {
   await page.getByRole("button", { name: "登入", exact: true }).click();
   await page.waitForURL("**/dashboard", { timeout: 30_000 });
   await expect(
-    page.getByRole("heading", { level: 1, name: "claudecode_account Dashboard" }),
+    page.getByRole("heading", { level: 1, name: "公家 T Account" }),
   ).toBeVisible();
   await settleMain(page);
 }
